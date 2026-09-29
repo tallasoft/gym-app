@@ -6,7 +6,7 @@
  */
 import "dotenv/config";
 import bcrypt from "bcryptjs";
-import { PrismaMariaDb } from "@prisma/adapter-mariadb";
+import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { PERMISOS, PERMISOS_RECEPCIONISTA, ROL_ADMIN, ROL_RECEPCION } from "../src/lib/permissions";
 import { PRODUCTO_MEMBRESIA } from "../src/lib/constants";
@@ -18,7 +18,7 @@ if (!url) {
   process.exit(1);
 }
 
-const prisma = new PrismaClient({ adapter: new PrismaMariaDb(url) });
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
 
 const CATEGORIAS = ["BEBIDA", "SUPLEMENTO", "ACCESORIO", "ROPA", "OTRO"];
 

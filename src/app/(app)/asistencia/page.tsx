@@ -32,7 +32,7 @@ export default async function AsistenciaPage({ searchParams }: PageProps<"/asist
   const historialWhere: Prisma.AsistenciaWhereInput = {
     fechaHoraIngreso: { gte: desde, lt: addDays(hasta, 1) },
     ...(q
-      ? { socio: { OR: [{ nombreCompleto: { contains: q } }, { dni: { startsWith: q } }] } }
+      ? { socio: { OR: [{ nombreCompleto: { contains: q, mode: "insensitive" } }, { dni: { startsWith: q } }] } }
       : {}),
   };
 
