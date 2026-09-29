@@ -1,0 +1,507 @@
+// Esquema Prisma mapeado 1:1 a la base de datos MySQL existente (gym_db)
+// creada originalmente por Hibernate. Los nombres de tablas y columnas se
+// conservan con @@map / @map para poder apuntar a la BD actual sin migrar datos.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// ───────────────────────────── Seguridad ─────────────────────────────
+
+model Usuario {
+  id                Int       @id @default(autoincrement())
+  username          String    @unique @db.VarChar(255)
+  password          String    @db.VarChar(255)
+  rolId             Int       @map("rol_id")
+  activo            Boolean   @default(true)
+  intentosFallidos  Int       @default(0) @map("intentos_fallidos")
+  pinAdmin          String?   @map("pin_admin") @db.VarChar(64)
+  creadoPor         String?   @map("creado_por") @db.VarChar(50)
+  fechaCreacion     DateTime? @map("fecha_creacion") @db.DateTime(6)
+  modificadoPor     String?   @map("modificado_por") @db.VarChar(50)
+  fechaModificacion DateTime? @map("fecha_modificacion") @db.DateTime(6)
+
+  rol Rol @relation(fields: [rolId], references: [id])
+
+  @@map("usuarios")
+}
+
+model Rol {
+  id          Int     @id @default(autoincrement())
+  nombre      String  @unique @db.VarChar(100)
+  descripcion String? @db.VarChar(255)
+  activo      Boolean @default(true)
+
+  usuarios Usuario[]
+  permisos RolPermiso[]
+
+  @@map("roles")
+}
+
+model Permiso {
+  id          Int     @id @default(autoincrement())
+  codigo      String  @unique @db.VarChar(100)
+  nombre      String  @db.VarChar(100)
+  descripcion String? @db.VarChar(255)
+  modulo      String  @db.VarChar(50)
+
+  roles RolPermiso[]
+
+  @@map("permisos")
+}
+
+model RolPermiso {
+  rolId     Int @map("rol_id")
+  permisoId Int @map("permiso_id")
+
+  rol     Rol     @relation(fields: [rolId], references: [id], onDelete: Cascade)
+  permiso Permiso @relation(fields: [permisoId], references: [id], onDelete: Cascade)
+
+  @@id([rolId, permisoId])
+  @@map("rol_permiso")
+}
+
+// ───────────────────────────── Socios y planes ─────────────────────────────
+
+enum EstadoSocio {
+  ACTIVO
+  INACTIVO
+}
+
+model Socio {
+  id                Int         @id @default(autoincrement())
+  nombreCompleto    String      @map("nombre_completo") @db.VarChar(150)
+  dni               String      @unique @db.VarChar(8)
+  ruc               String?     @unique @db.VarChar(11)
+  razonSocial       String?     @map("razon_social") @db.VarChar(200)
+  telefono          String?     @db.VarChar(15)
+  email             String?     @db.VarChar(150)
+  fechaNacimiento   DateTime?   @map("fecha_nacimiento") @db.Date
+  estado            EstadoSocio
+  faceDescriptor    String?     @map("face_descriptor") @db.LongText
+  creadoPor         String?     @map("creado_por") @db.VarChar(50)
+  fechaCreacion     DateTime?   @map("fecha_creacion") @db.DateTime(6)
+  modificadoPor     String?     @map("modificado_por") @db.VarChar(50)
+  fechaModificacion DateTime?   @map("fecha_modificacion") @db.DateTime(6)
+
+  suscripciones Suscripcion[]
+  asistencias   Asistencia[]
+  ventas        Venta[]
+
+  @@map("socios")
+}
+
+enum EstadoMembresia {
+  DISPONIBLE
+  OCULTO
+}
+
+model Membresia {
+  id                   Int             @id @default(autoincrement())
+  nombre               String          @unique @db.VarChar(100)
+  precio               Decimal         @db.Decimal(10, 2)
+  precioCuota          Decimal?        @map("precio_cuota") @db.Decimal(10, 2)
+  frecuenciaCobroDias  Int?            @map("frecuencia_cobro_dias")
+  duracionDias         Int             @map("duracion_dias")
+  descripcion          String?         @db.VarChar(255)
+  imagenUrl            String?         @map("imagen_url") @db.VarChar(500)
+  permiteCongelamiento Boolean         @default(true) @map("permite_congelamiento")
+  mostrarEnCatalogo    Boolean         @default(false) @map("mostrar_en_catalogo")
+  estado               EstadoMembresia
+  creadoPor            String?         @map("creado_por") @db.VarChar(50)
+  fechaCreacion        DateTime?       @map("fecha_creacion") @db.DateTime(6)
+  modificadoPor        String?         @map("modificado_por") @db.VarChar(50)
+  fechaModificacion    DateTime?       @map("fecha_modificacion") @db.DateTime(6)
+
+  suscripciones Suscripcion[]
+  solicitudes   SolicitudMembresia[]
+
+  @@map("membresias")
+}
+
+enum EstadoPago {
+  PAGADO
+  PENDIENTE
+  VENCIDO
+}
+
+model Suscripcion {
+  id                  Int        @id @default(autoincrement())
+  socioId             Int        @map("socio_id")
+  membresiaId         Int        @map("membresia_id")
+  fechaInicio         DateTime   @map("fecha_inicio") @db.Date
+  fechaFin            DateTime   @map("fecha_fin") @db.Date
+  estadoPago          EstadoPago @map("estado_pago")
+  fechaProximoCobro   DateTime?  @map("fecha_proximo_cobro") @db.Date
+  estaCongelada       Boolean    @default(false) @map("esta_congelada")
+  fechaCongelacion    DateTime?  @map("fecha_congelacion") @db.Date
+  diasAcumuladosPausa Int        @default(0) @map("dias_acumulados_pausa")
+  motivoCongelacion   String?    @map("motivo_congelacion") @db.VarChar(255)
+  activo              Boolean    @default(true)
+
+  socio          Socio           @relation(fields: [socioId], references: [id])
+  membresia      Membresia       @relation(fields: [membresiaId], references: [id])
+  congelamientos Congelamiento[]
+  pagos          Pago[]
+
+  @@index([socioId])
+  @@map("suscripciones")
+}
+
+model Congelamiento {
+  id            Int      @id @default(autoincrement())
+  suscripcionId Int      @map("suscripcion_id")
+  fechaInicio   DateTime @map("fecha_inicio") @db.Date
+  fechaFin      DateTime @map("fecha_fin") @db.Date
+  motivo        String?  @db.VarChar(255)
+
+  suscripcion Suscripcion @relation(fields: [suscripcionId], references: [id])
+
+  @@map("congelamientos")
+}
+
+enum MetodoPago {
+  EFECTIVO
+  TARJETA
+  TRANSFERENCIA
+  YAPE_PLIN
+}
+
+model Pago {
+  id            Int        @id @default(autoincrement())
+  suscripcionId Int        @map("suscripcion_id")
+  monto         Decimal    @db.Decimal(10, 2)
+  fechaPago     DateTime   @map("fecha_pago") @db.DateTime(6)
+  metodoPago    MetodoPago @map("metodo_pago")
+  comentario    String?    @db.VarChar(255)
+  ventaId       Int?       @unique @map("venta_id")
+
+  suscripcion Suscripcion @relation(fields: [suscripcionId], references: [id])
+  venta       Venta?      @relation(fields: [ventaId], references: [id])
+
+  @@map("pagos")
+}
+
+model Asistencia {
+  id               Int      @id @default(autoincrement())
+  socioId          Int      @map("socio_id")
+  fechaHoraIngreso DateTime @map("fecha_hora_ingreso") @db.DateTime(6)
+
+  socio Socio @relation(fields: [socioId], references: [id])
+
+  @@index([fechaHoraIngreso])
+  @@map("asistencias")
+}
+
+// ───────────────────────────── Productos e inventario ─────────────────────────────
+
+model CategoriaProducto {
+  id     Int     @id @default(autoincrement())
+  nombre String  @unique @db.VarChar(100)
+  activo Boolean @default(true)
+
+  productos Producto[]
+
+  @@map("categorias_producto")
+}
+
+model Producto {
+  id                Int       @id @default(autoincrement())
+  nombre            String    @db.VarChar(150)
+  categoriaId       Int?      @map("categoria_id")
+  descripcion       String?   @db.VarChar(500)
+  imagenUrl         String?   @map("imagen_url") @db.VarChar(255)
+  precio            Decimal   @db.Decimal(10, 2)
+  stock             Int
+  stockMinimo       Int       @default(5) @map("stock_minimo")
+  fechaVencimiento  DateTime? @map("fecha_vencimiento") @db.Date
+  activo            Boolean   @default(true)
+  creadoPor         String?   @map("creado_por") @db.VarChar(50)
+  fechaCreacion     DateTime? @map("fecha_creacion") @db.DateTime(6)
+  modificadoPor     String?   @map("modificado_por") @db.VarChar(50)
+  fechaModificacion DateTime? @map("fecha_modificacion") @db.DateTime(6)
+
+  categoria        CategoriaProducto?          @relation(fields: [categoriaId], references: [id])
+  detallesVenta    DetalleVenta[]
+  movimientos      MovimientoInventario[]
+  detallesSolicitud DetalleSolicitudProducto[]
+
+  @@map("productos")
+}
+
+enum TipoMovimientoInventario {
+  ENTRADA
+  SALIDA
+  AJUSTE
+}
+
+model MovimientoInventario {
+  id            Int                      @id @default(autoincrement())
+  productoId    Int                      @map("producto_id")
+  tipo          TipoMovimientoInventario
+  cantidad      Int
+  stockAnterior Int                      @map("stock_anterior")
+  stockNuevo    Int                      @map("stock_nuevo")
+  motivo        String?                  @db.VarChar(500)
+  referencia    String?                  @db.VarChar(255)
+  fechaCreacion DateTime                 @default(now()) @map("fecha_creacion") @db.DateTime(6)
+
+  producto Producto @relation(fields: [productoId], references: [id])
+
+  @@map("movimientos_inventario")
+}
+
+// ───────────────────────────── Ventas y caja ─────────────────────────────
+
+enum TipoComprobante {
+  BOLETA
+  FACTURA
+  NOTA_VENTA
+}
+
+model Venta {
+  id                Int             @id @default(autoincrement())
+  sesionId          Int?            @map("sesion_id")
+  socioId           Int?            @map("socio_id")
+  fecha             DateTime        @default(now()) @db.DateTime(6)
+  total             Decimal         @db.Decimal(10, 2)
+  totalEfectivo     Decimal         @default(0) @map("total_efectivo") @db.Decimal(10, 2)
+  metodoPago        MetodoPago?     @map("metodo_pago")
+  tipoComprobante   TipoComprobante @map("tipo_comprobante")
+  serie             String?         @db.VarChar(4)
+  correlativo       Int?
+  codigoHash        String?         @map("codigo_hash") @db.VarChar(100)
+  estadoSunat       String?         @map("estado_sunat") @db.VarChar(255)
+  clienteNombre     String?         @map("cliente_nombre") @db.VarChar(255)
+  clienteDocumento  String?         @map("cliente_documento") @db.VarChar(20)
+  enlacePdfTicket   String?         @map("enlace_pdf_ticket") @db.VarChar(500)
+  enlacePdfA4       String?         @map("enlace_pdf_a4") @db.VarChar(500)
+  enlaceXmlSinFirmar String?        @map("enlace_xml_sin_firmar") @db.VarChar(500)
+  enlaceXmlFirmado  String?         @map("enlace_xml_firmado") @db.VarChar(500)
+  activo            Boolean         @default(true)
+  motivoAnulacion   String?         @map("motivo_anulacion") @db.VarChar(255)
+  anuladoPor        String?         @map("anulado_por") @db.VarChar(100)
+  anuladoAt         DateTime?       @map("anulado_at") @db.DateTime(6)
+  creadoPor         String?         @map("creado_por") @db.VarChar(50)
+  fechaCreacion     DateTime?       @map("fecha_creacion") @db.DateTime(6)
+  modificadoPor     String?         @map("modificado_por") @db.VarChar(50)
+  fechaModificacion DateTime?       @map("fecha_modificacion") @db.DateTime(6)
+
+  sesion      SesionCaja?          @relation(fields: [sesionId], references: [id])
+  socio       Socio?               @relation(fields: [socioId], references: [id])
+  detalles    DetalleVenta[]
+  pagosVenta  PagoVenta[]
+  pago        Pago?
+  anulaciones LogAnulacion[]
+  solicitudes SolicitudProducto[]
+
+  @@index([fecha])
+  @@index([serie, correlativo])
+  @@map("ventas")
+}
+
+model DetalleVenta {
+  id             Int     @id @default(autoincrement())
+  ventaId        Int     @map("venta_id")
+  productoId     Int     @map("producto_id")
+  cantidad       Int
+  precioUnitario Decimal @map("precio_unitario") @db.Decimal(10, 2)
+  subtotal       Decimal @db.Decimal(10, 2)
+
+  venta    Venta    @relation(fields: [ventaId], references: [id], onDelete: Cascade)
+  producto Producto @relation(fields: [productoId], references: [id])
+
+  @@map("detalle_ventas")
+}
+
+model PagoVenta {
+  id         Int        @id @default(autoincrement())
+  ventaId    Int        @map("venta_id")
+  metodoPago MetodoPago @map("metodo_pago")
+  monto      Decimal    @db.Decimal(10, 2)
+
+  venta Venta @relation(fields: [ventaId], references: [id], onDelete: Cascade)
+
+  @@map("pagos_venta")
+}
+
+enum EstadoSesion {
+  ABIERTA
+  CUADRADA
+  FALTANTE
+  SOBRANTE
+}
+
+model SesionCaja {
+  id                 Int          @id @default(autoincrement())
+  turno              String       @default("General") @db.VarChar(50)
+  username           String       @db.VarChar(100)
+  aperturaAt         DateTime     @default(now()) @map("apertura_at") @db.DateTime(6)
+  cierreAt           DateTime?    @map("cierre_at") @db.DateTime(6)
+  montoInicial       Decimal      @default(0) @map("monto_inicial") @db.Decimal(10, 2)
+  montoFinalEsperado Decimal?     @map("monto_final_esperado") @db.Decimal(10, 2)
+  montoFinalReal     Decimal?     @map("monto_final_real") @db.Decimal(10, 2)
+  diferencia         Decimal?     @db.Decimal(10, 2)
+  fondoParaSiguiente Decimal?     @default(0) @map("fondo_para_siguiente") @db.Decimal(10, 2)
+  estado             EstadoSesion @default(ABIERTA)
+  observaciones      String?      @db.VarChar(500)
+  resumenJson        String?      @map("resumen_json") @db.Text
+
+  movimientos MovimientoCaja[]
+  ventas      Venta[]
+  anulaciones LogAnulacion[]
+
+  @@map("sesiones_caja")
+}
+
+enum TipoMovimientoCaja {
+  EGRESO
+  RETIRO_FONDOS
+}
+
+model MovimientoCaja {
+  id            Int                @id @default(autoincrement())
+  sesionId      Int                @map("sesion_id")
+  tipo          TipoMovimientoCaja
+  descripcion   String             @db.VarChar(255)
+  monto         Decimal            @db.Decimal(10, 2)
+  username      String             @db.VarChar(100)
+  autorizadoPor String?            @map("autorizado_por") @db.VarChar(100)
+  fecha         DateTime           @default(now()) @db.DateTime(6)
+
+  sesion SesionCaja @relation(fields: [sesionId], references: [id])
+
+  @@map("movimientos_caja")
+}
+
+model LogAnulacion {
+  id                    Int      @id @default(autoincrement())
+  ventaId               Int      @map("venta_id")
+  sesionId              Int?     @map("sesion_id")
+  motivo                String   @db.VarChar(500)
+  anuladoPor            String   @map("anulado_por") @db.VarChar(100)
+  montoDevueltoEfectivo Decimal  @default(0) @map("monto_devuelto_efectivo") @db.Decimal(10, 2)
+  fecha                 DateTime @default(now()) @db.DateTime(6)
+
+  venta  Venta       @relation(fields: [ventaId], references: [id])
+  sesion SesionCaja? @relation(fields: [sesionId], references: [id])
+
+  @@map("log_anulaciones")
+}
+
+// ───────────────────────────── Catálogo web / solicitudes online ─────────────────────────────
+
+enum EstadoSolicitud {
+  PENDIENTE
+  APROBADA
+  RECHAZADA
+  ENTREGADO
+}
+
+model SolicitudMembresia {
+  id              Int             @id @default(autoincrement())
+  dni             String          @db.VarChar(15)
+  nombreCompleto  String          @map("nombre_completo") @db.VarChar(150)
+  telefono        String?         @db.VarChar(15)
+  email           String?         @db.VarChar(150)
+  numeroOperacion String?         @map("numero_operacion") @db.VarChar(50)
+  membresiaId     Int             @map("membresia_id")
+  comprobanteUrl  String?         @map("comprobante_url") @db.VarChar(500)
+  estado          EstadoSolicitud @default(PENDIENTE)
+  fechaSolicitud  DateTime        @default(now()) @map("fecha_solicitud") @db.DateTime(6)
+
+  membresia Membresia @relation(fields: [membresiaId], references: [id])
+
+  @@map("solicitudes_membresia")
+}
+
+model SolicitudProducto {
+  id              Int             @id @default(autoincrement())
+  dni             String          @db.VarChar(15)
+  nombreCompleto  String          @map("nombre_completo") @db.VarChar(150)
+  telefono        String?         @db.VarChar(15)
+  email           String?         @db.VarChar(150)
+  numeroOperacion String?         @map("numero_operacion") @db.VarChar(50)
+  total           Decimal         @db.Decimal(10, 2)
+  comprobanteUrl  String?         @map("comprobante_url") @db.VarChar(500)
+  estado          EstadoSolicitud @default(PENDIENTE)
+  fechaSolicitud  DateTime        @default(now()) @map("fecha_solicitud") @db.DateTime(6)
+  ventaId         Int?            @map("venta_id")
+
+  venta Venta?                     @relation(fields: [ventaId], references: [id])
+  items DetalleSolicitudProducto[]
+
+  @@map("solicitudes_producto")
+}
+
+model DetalleSolicitudProducto {
+  id                  Int     @id @default(autoincrement())
+  productoId          Int     @map("producto_id")
+  solicitudProductoId Int?    @map("solicitud_producto_id")
+  cantidad            Int
+  precioUnitario      Decimal @map("precio_unitario") @db.Decimal(10, 2)
+
+  producto  Producto           @relation(fields: [productoId], references: [id])
+  solicitud SolicitudProducto? @relation(fields: [solicitudProductoId], references: [id], onDelete: Cascade)
+
+  @@map("detalle_solicitud_producto")
+}
+
+model ConfiguracionWeb {
+  id           Int     @id @default(autoincrement())
+  logoUrl      String? @map("logo_url") @db.VarChar(255)
+  yapeNumber   String? @map("yape_number") @db.VarChar(9)
+  yapeTitular  String? @map("yape_titular") @db.VarChar(255)
+  numeroCuenta String? @map("numero_cuenta") @db.VarChar(255)
+  cuentaTitular String? @map("cuenta_titular") @db.VarChar(255)
+  yapeNombre   String? @map("yape_nombre") @db.VarChar(255)
+  cciNumber    String? @map("cci_number") @db.VarChar(255)
+
+  @@map("configuracion_web")
+}
+
+// ───────────────────────────── Tablas históricas del sistema anterior ─────────────────────────────
+// Reemplazadas por sesiones_caja / movimientos_caja. Se conservan solo como historial (solo lectura).
+
+model CierreCajaLegacy {
+  id                 Int       @id @default(autoincrement())
+  fecha              DateTime  @unique @db.Date
+  username           String    @db.VarChar(100)
+  montoInicial       Decimal   @map("monto_inicial") @db.Decimal(10, 2)
+  montoFinalEsperado Decimal?  @map("monto_final_esperado") @db.Decimal(10, 2)
+  montoFinalReal     Decimal?  @map("monto_final_real") @db.Decimal(10, 2)
+  diferencia         Decimal?  @db.Decimal(10, 2)
+  estado             String    @db.VarChar(20)
+  observaciones      String?   @db.VarChar(500)
+  createdAt          DateTime  @map("created_at") @db.DateTime(6)
+  closedAt           DateTime? @map("closed_at") @db.DateTime(6)
+  resumenJson        String?   @map("resumen_json") @db.Text
+
+  @@map("cierres_caja")
+}
+
+model EgresoLegacy {
+  id          Int      @id @default(autoincrement())
+  descripcion String   @db.VarChar(255)
+  monto       Decimal  @db.Decimal(10, 2)
+  fecha       DateTime @db.DateTime(6)
+  username    String   @db.VarChar(100)
+
+  @@map("egresos")
+}
+
+model SliderWeb {
+  id          Int     @id @default(autoincrement())
+  imagenUrl   String  @map("imagen_url") @db.VarChar(255)
+  titulo      String? @db.VarChar(255)
+  descripcion String? @db.VarChar(500)
+  enlaceUrl   String? @map("enlace_url") @db.VarChar(255)
+  textoBoton  String? @map("texto_boton") @db.VarChar(255)
+
+  @@map("slider_web")
+}

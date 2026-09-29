@@ -1,0 +1,220 @@
+import "server-only";
+import { prisma } from "@/lib/prisma";
+import { fail } from "@/lib/action";
+import { addDays, nowLocal } from "@/lib/dates";
+import { num } from "@/lib/serialize";
+import { round2 } from "@/lib/utils";
+import { mailPedidoListo } from "@/lib/integrations/email";
+import { crearSuscripcion } from "@/server/suscripciones";
+import { moverStock } from "@/server/inventario";
+import { registrarVenta } from "@/server/ventas";
+
+async function operacionUsada(numero: string) {
+  const [a, b] = await Promise.all([
+    prisma.solicitudMembresia.count({ where: { numeroOperacion: numero } }),
+    prisma.solicitudProducto.count({ where: { numeroOperacion: numero } }),
+  ]);
+  return a + b > 0;
+}
+
+export type DatosCliente = {
+  dni: string;
+  nombreCompleto: string;
+  telefono: string;
+  email?: string | null;
+  numeroOperacion: string;
+  comprobanteUrl: string;
+};
+
+// ─────────────── Público (catálogo) ───────────────
+
+export async function crearSolicitudMembresia(d: DatosCliente & { membresiaId: number }) {
+  if (await operacionUsada(d.numeroOperacion)) fail("El número de operación ingresado ya ha sido registrado.");
+  const m = await prisma.membresia.findUnique({ where: { id: d.membresiaId } });
+  if (!m || m.estado !== "DISPONIBLE" || !m.mostrarEnCatalogo) fail("El plan seleccionado no está disponible.");
+  return prisma.solicitudMembresia.create({
+    data: {
+      dni: d.dni,
+      nombreCompleto: d.nombreCompleto,
+      telefono: d.telefono,
+      email: d.email || null,
+      numeroOperacion: d.numeroOperacion,
+      comprobanteUrl: d.comprobanteUrl,
+      membresiaId: m.id,
+      estado: "PENDIENTE",
+      fechaSolicitud: nowLocal(),
+    },
+  });
+}
+
+/** Crea el pedido y reserva el stock inmediatamente. El total se calcula con precios del servidor. */
+export async function crearSolicitudProducto(d: DatosCliente & { items: { productoId: number; cantidad: number }[] }) {
+  if (!d.items.length) fail("El pedido debe incluir al menos un producto.");
+  if (await operacionUsada(d.numeroOperacion)) fail("El número de operación ingresado ya ha sido registrado.");
+
+  return prisma.$transaction(async (tx) => {
+    const productos = await tx.producto.findMany({ where: { id: { in: d.items.map((i) => i.productoId) }, activo: true } });
+    const items = d.items.map((i) => {
+      const p = productos.find((x) => x.id === i.productoId);
+      if (!p) fail("Uno de los productos ya no está disponible.");
+      return { producto: p, cantidad: i.cantidad, precioUnitario: num(p.precio) };
+    });
+    const total = round2(items.reduce((a, i) => a + i.cantidad * i.precioUnitario, 0));
+
+    const sol = await tx.solicitudProducto.create({
+      data: {
+        dni: d.dni,
+        nombreCompleto: d.nombreCompleto,
+        telefono: d.telefono,
+        email: d.email || null,
+        numeroOperacion: d.numeroOperacion,
+        comprobanteUrl: d.comprobanteUrl,
+        total,
+        estado: "PENDIENTE",
+        fechaSolicitud: nowLocal(),
+        items: {
+          create: items.map((i) => ({ productoId: i.producto.id, cantidad: i.cantidad, precioUnitario: i.precioUnitario })),
+        },
+      },
+    });
+    for (const i of items) {
+      await moverStock(tx, {
+        productoId: i.producto.id,
+        tipo: "SALIDA",
+        cantidad: i.cantidad,
+        motivo: "Reserva pedido online",
+        referencia: `SOL-${sol.id}`,
+      });
+    }
+    return sol;
+  });
+}
+
+// ─────────────── Gestión interna ───────────────
+
+export async function aprobarSolicitudMembresia(id: number, username: string) {
+  const sol = await prisma.solicitudMembresia.findUnique({ where: { id } });
+  if (!sol) fail("Solicitud no encontrada.");
+  if (sol.estado !== "PENDIENTE") fail("La solicitud ya no se encuentra pendiente.");
+
+  let socio = await prisma.socio.findUnique({ where: { dni: sol.dni } });
+  if (!socio) {
+    socio = await prisma.socio.create({
+      data: {
+        dni: sol.dni,
+        nombreCompleto: sol.nombreCompleto,
+        telefono: sol.telefono,
+        email: sol.email,
+        estado: "ACTIVO",
+        creadoPor: username,
+        fechaCreacion: nowLocal(),
+      },
+    });
+  } else if (socio.estado === "INACTIVO") {
+    socio = await prisma.socio.update({ where: { id: socio.id }, data: { estado: "ACTIVO" } });
+  }
+
+  await crearSuscripcion({
+    socioId: socio.id,
+    membresiaId: sol.membresiaId,
+    pagoTotal: true,
+    metodoPago: "TRANSFERENCIA",
+    tipoComprobante: "NOTA_VENTA",
+    numeroOperacion: sol.numeroOperacion,
+    username,
+  });
+
+  return prisma.solicitudMembresia.update({ where: { id }, data: { estado: "APROBADA" } });
+}
+
+export async function rechazarSolicitudMembresia(id: number) {
+  const sol = await prisma.solicitudMembresia.findUnique({ where: { id } });
+  if (!sol) fail("Solicitud no encontrada.");
+  if (sol.estado !== "PENDIENTE") fail("La solicitud ya no se encuentra pendiente.");
+  return prisma.solicitudMembresia.update({ where: { id }, data: { estado: "RECHAZADA" } });
+}
+
+export async function aprobarSolicitudProducto(id: number, username: string) {
+  const result = await prisma.$transaction(async (tx) => {
+    const sol = await tx.solicitudProducto.findUnique({ where: { id }, include: { items: true } });
+    if (!sol) fail("Solicitud no encontrada.");
+    if (sol.estado !== "PENDIENTE") fail("La solicitud ya no se encuentra pendiente.");
+    if (!sol.items.length) fail("La solicitud no tiene productos asociados.");
+
+    let ventaId = sol.ventaId;
+    if (!ventaId) {
+      const socio = await tx.socio.findUnique({ where: { dni: sol.dni }, select: { id: true } });
+      const venta = await registrarVenta(tx, {
+        socioId: socio?.id ?? null,
+        pagos: [{ metodoPago: "YAPE_PLIN", monto: num(sol.total) }],
+        detalles: sol.items.map((i) => ({ productoId: i.productoId, cantidad: i.cantidad, precioUnitario: num(i.precioUnitario) })),
+        tipoComprobante: "NOTA_VENTA",
+        clienteNombre: sol.nombreCompleto,
+        clienteDocumento: sol.dni,
+        descontarStock: false, // ya reservado al crear la solicitud
+        username,
+      });
+      ventaId = venta.id;
+    }
+    return tx.solicitudProducto.update({
+      where: { id },
+      data: { estado: "APROBADA", ventaId },
+      include: { items: { include: { producto: true } } },
+    });
+  });
+
+  mailPedidoListo({
+    ...result,
+    total: num(result.total),
+    items: result.items.map((i) => ({ ...i, precioUnitario: num(i.precioUnitario) })),
+  });
+  return result;
+}
+
+async function liberarStock(id: number, estado: "RECHAZADA") {
+  return prisma.$transaction(async (tx) => {
+    const sol = await tx.solicitudProducto.findUnique({ where: { id }, include: { items: true } });
+    if (!sol) fail("Solicitud no encontrada.");
+    if (sol.estado !== "PENDIENTE") fail("La solicitud ya no se encuentra pendiente.");
+    for (const i of sol.items) {
+      await moverStock(tx, {
+        productoId: i.productoId,
+        tipo: "ENTRADA",
+        cantidad: i.cantidad,
+        motivo: "Liberación de reserva (pedido rechazado)",
+        referencia: `SOL-${sol.id}`,
+      });
+    }
+    return tx.solicitudProducto.update({ where: { id }, data: { estado } });
+  });
+}
+
+export function rechazarSolicitudProducto(id: number) {
+  return liberarStock(id, "RECHAZADA");
+}
+
+export async function entregarSolicitudProducto(id: number) {
+  const sol = await prisma.solicitudProducto.findUnique({ where: { id } });
+  if (!sol) fail("Solicitud no encontrada.");
+  if (sol.estado !== "APROBADA") fail("La solicitud debe estar APROBADA para poder ser entregada.");
+  return prisma.solicitudProducto.update({ where: { id }, data: { estado: "ENTREGADO" } });
+}
+
+/** Rechaza pedidos pendientes con más de 24 h y libera su stock (cron horario). */
+export async function expirarSolicitudesProducto() {
+  const limite = addDays(nowLocal(), -1);
+  const viejas = await prisma.solicitudProducto.findMany({
+    where: { estado: "PENDIENTE", fechaSolicitud: { lt: limite } },
+    select: { id: true },
+  });
+  let n = 0;
+  for (const s of viejas) {
+    try {
+      await liberarStock(s.id, "RECHAZADA");
+      n++;
+    } catch (e) {
+      console.error("No se pudo expirar SOL-" + s.id, e);
+    }
+  }
+  return n;
+}

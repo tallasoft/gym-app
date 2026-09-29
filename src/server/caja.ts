@@ -1,0 +1,216 @@
+import "server-only";
+import bcrypt from "bcryptjs";
+import { prisma, type Tx } from "@/lib/prisma";
+import { fail } from "@/lib/action";
+import { nowLocal } from "@/lib/dates";
+import { round2 } from "@/lib/utils";
+import { num } from "@/lib/serialize";
+import { ROL_ADMIN } from "@/lib/permissions";
+import { PRODUCTO_MEMBRESIA } from "@/lib/constants";
+
+type Db = Tx | typeof prisma;
+
+export async function getSesionActiva(db: Db = prisma) {
+  return db.sesionCaja.findFirst({ where: { estado: "ABIERTA" }, orderBy: { id: "desc" } });
+}
+
+export async function requireSesionActiva(db: Db = prisma) {
+  const s = await getSesionActiva(db);
+  if (!s) fail("No se pueden registrar transacciones: no hay una sesión de caja abierta.");
+  return s;
+}
+
+/**
+ * Valida el PIN contra los administradores activos. Devuelve el username del admin.
+ */
+export async function validarPinAdmin(pin: string | null | undefined, db: Db = prisma): Promise<string> {
+  if (!pin?.trim()) fail("Se requiere el PIN de administrador para esta operación.");
+  const admins = await db.usuario.findMany({
+    where: { activo: true, pinAdmin: { not: null }, rol: { nombre: ROL_ADMIN } },
+    select: { username: true, pinAdmin: true },
+  });
+  for (const a of admins) {
+    if (a.pinAdmin && (await bcrypt.compare(pin, a.pinAdmin))) return a.username;
+  }
+  fail("PIN de administrador incorrecto o no autorizado.");
+}
+
+export type ResumenCaja = {
+  sesionId: number;
+  turno: string;
+  aperturaAt: Date;
+  montoInicial: number;
+  detalle: Record<string, number>;
+  ingresosPlanes: number;
+  ingresosProductos: number;
+  totalIngresos: number;
+  totalEgresos: number;
+  totalRetiros: number;
+  totalMovimientos: number;
+  cantidadVentas: number;
+  montoEsperadoEfectivo: number;
+};
+
+/**
+ * Resumen de ingresos de la sesión. Todos los cobros (productos y planes) generan
+ * una Venta con sus PagoVenta, así que solo se suman pagos_venta (el sistema anterior
+ * sumaba además la tabla pagos y duplicaba los cobros de planes).
+ */
+export async function construirResumen(sesionId: number, db: Db = prisma): Promise<ResumenCaja> {
+  const sesion = await db.sesionCaja.findUniqueOrThrow({ where: { id: sesionId } });
+
+  const [porMetodo, ventas, movimientos] = await Promise.all([
+    db.pagoVenta.groupBy({
+      by: ["metodoPago"],
+      where: { venta: { sesionId, activo: true } },
+      _sum: { monto: true },
+    }),
+    db.venta.findMany({
+      where: { sesionId, activo: true },
+      select: { total: true, pago: { select: { id: true } } },
+    }),
+    db.movimientoCaja.groupBy({ by: ["tipo"], where: { sesionId }, _sum: { monto: true } }),
+  ]);
+
+  const detalle: Record<string, number> = {};
+  let totalIngresos = 0;
+  for (const row of porMetodo) {
+    const m = num(row._sum.monto);
+    detalle[row.metodoPago] = round2(m);
+    totalIngresos += m;
+  }
+  let ingresosPlanes = 0;
+  let ingresosProductos = 0;
+  for (const v of ventas) {
+    if (v.pago) ingresosPlanes += num(v.total);
+    else ingresosProductos += num(v.total);
+  }
+  const totalEgresos = num(movimientos.find((m) => m.tipo === "EGRESO")?._sum.monto);
+  const totalRetiros = num(movimientos.find((m) => m.tipo === "RETIRO_FONDOS")?._sum.monto);
+  const totalMovimientos = totalEgresos + totalRetiros;
+  const efectivo = detalle.EFECTIVO ?? 0;
+
+  return {
+    sesionId,
+    turno: sesion.turno,
+    aperturaAt: sesion.aperturaAt,
+    montoInicial: num(sesion.montoInicial),
+    detalle,
+    ingresosPlanes: round2(ingresosPlanes),
+    ingresosProductos: round2(ingresosProductos),
+    totalIngresos: round2(totalIngresos),
+    totalEgresos: round2(totalEgresos),
+    totalRetiros: round2(totalRetiros),
+    totalMovimientos: round2(totalMovimientos),
+    cantidadVentas: ventas.length,
+    montoEsperadoEfectivo: round2(num(sesion.montoInicial) + efectivo - totalMovimientos),
+  };
+}
+
+export async function abrirSesion(input: {
+  username: string;
+  montoInicial: number;
+  turno: string;
+  observaciones?: string | null;
+}) {
+  if (input.montoInicial < 0) fail("El monto inicial no puede ser negativo.");
+  return prisma.$transaction(async (tx) => {
+    const abierta = await getSesionActiva(tx);
+    if (abierta) {
+      fail(`Ya hay una sesión abierta (turno ${abierta.turno}, aperturada por ${abierta.username}). Ciérrela antes de abrir otra.`);
+    }
+    return tx.sesionCaja.create({
+      data: {
+        username: input.username,
+        turno: input.turno?.trim() || "General",
+        montoInicial: input.montoInicial,
+        aperturaAt: nowLocal(),
+        estado: "ABIERTA",
+        observaciones: input.observaciones || null,
+      },
+    });
+  });
+}
+
+export async function cerrarSesion(input: {
+  sesionId: number;
+  montoFinalReal: number;
+  fondoParaSiguiente: number;
+  observaciones?: string | null;
+}) {
+  if (input.montoFinalReal < 0) fail("El monto físico contado no puede ser negativo.");
+  if (input.fondoParaSiguiente < 0) fail("El fondo para el siguiente turno no puede ser negativo.");
+  if (input.fondoParaSiguiente > input.montoFinalReal) {
+    fail("El fondo para el siguiente turno no puede superar el efectivo contado.");
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const sesion = await tx.sesionCaja.findUnique({ where: { id: input.sesionId } });
+    if (!sesion) fail("Sesión de caja no encontrada.");
+    if (sesion.estado !== "ABIERTA") fail("La sesión ya fue cerrada.");
+
+    const resumen = await construirResumen(sesion.id, tx);
+    const diferencia = round2(input.montoFinalReal - resumen.montoEsperadoEfectivo);
+    const estado = Math.abs(diferencia) <= 0.5 ? "CUADRADA" : diferencia < 0 ? "FALTANTE" : "SOBRANTE";
+
+    return tx.sesionCaja.update({
+      where: { id: sesion.id },
+      data: {
+        montoFinalEsperado: resumen.montoEsperadoEfectivo,
+        montoFinalReal: input.montoFinalReal,
+        diferencia,
+        fondoParaSiguiente: input.fondoParaSiguiente,
+        estado,
+        cierreAt: nowLocal(),
+        observaciones: input.observaciones || sesion.observaciones,
+        resumenJson: JSON.stringify(resumen),
+      },
+    });
+  });
+}
+
+export async function registrarMovimiento(input: {
+  tipo: "EGRESO" | "RETIRO_FONDOS";
+  descripcion: string;
+  monto: number;
+  username: string;
+  pinAdmin?: string | null;
+}) {
+  if (!(input.monto > 0)) fail("El monto debe ser mayor a cero.");
+  if (!input.descripcion.trim()) fail("La descripción es obligatoria.");
+
+  return prisma.$transaction(async (tx) => {
+    const sesion = await requireSesionActiva(tx);
+    const autorizadoPor =
+      input.tipo === "RETIRO_FONDOS" ? await validarPinAdmin(input.pinAdmin, tx) : null;
+
+    const resumen = await construirResumen(sesion.id, tx);
+    if (input.monto > resumen.montoEsperadoEfectivo) {
+      fail(`No hay suficiente efectivo en caja para este movimiento.`);
+    }
+
+    return tx.movimientoCaja.create({
+      data: {
+        sesionId: sesion.id,
+        tipo: input.tipo,
+        descripcion: input.descripcion.trim(),
+        monto: input.monto,
+        username: input.username,
+        autorizadoPor,
+        fecha: nowLocal(),
+      },
+    });
+  });
+}
+
+export async function ultimaSesionCerrada() {
+  return prisma.sesionCaja.findFirst({
+    where: { estado: { not: "ABIERTA" } },
+    orderBy: { cierreAt: "desc" },
+    select: { turno: true, cierreAt: true, fondoParaSiguiente: true, username: true },
+  });
+}
+
+export function esProductoMembresia(nombre: string | null | undefined) {
+  return !!nombre?.startsWith(PRODUCTO_MEMBRESIA);
+}

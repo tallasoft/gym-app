@@ -1,0 +1,97 @@
+"use client";
+
+/**
+ * Carga perezosa de Human.js (reconocimiento facial) desde CDN.
+ * La instancia se cachea para reutilizarse entre registro facial y control de acceso.
+ */
+
+const HUMAN_SRC = "https://cdn.jsdelivr.net/npm/@vladmandic/human/dist/human.js";
+const MODELS_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/human/models/";
+
+export const HUMAN_CONFIG = {
+  modelBasePath: MODELS_URL,
+  backend: "webgl",
+  face: {
+    enabled: true,
+    detector: { enabled: true, rotation: true, return: true, maxDetected: 1 },
+    mesh: { enabled: true },
+    description: { enabled: true },
+    iris: { enabled: false },
+    emotion: { enabled: false },
+    antispoof: { enabled: false },
+    liveness: { enabled: false },
+  },
+  body: { enabled: false },
+  hand: { enabled: false },
+  object: { enabled: false },
+  gesture: { enabled: false },
+  segmentation: { enabled: false },
+};
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+declare global {
+  interface Window {
+    Human?: any;
+  }
+}
+
+let scriptPromise: Promise<void> | null = null;
+let instancePromise: Promise<any> | null = null;
+
+function loadScript(): Promise<void> {
+  if (typeof window === "undefined") return Promise.reject(new Error("Human solo está disponible en el navegador."));
+  if (window.Human) return Promise.resolve();
+  if (scriptPromise) return scriptPromise;
+  scriptPromise = new Promise<void>((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>(`script[src="${HUMAN_SRC}"]`);
+    const script = existing ?? document.createElement("script");
+    const onLoad = () => (window.Human ? resolve() : reject(new Error("La librería de reconocimiento facial no se inicializó.")));
+    const onError = () => {
+      scriptPromise = null;
+      script.remove();
+      reject(new Error("No se pudo descargar la librería de reconocimiento facial. Verifica tu conexión."));
+    };
+    script.addEventListener("load", onLoad, { once: true });
+    script.addEventListener("error", onError, { once: true });
+    if (!existing) {
+      script.src = HUMAN_SRC;
+      script.async = true;
+      script.crossOrigin = "anonymous";
+      document.head.appendChild(script);
+    }
+  });
+  return scriptPromise;
+}
+
+/** Devuelve una instancia de Human con los modelos cargados y precalentados (cacheada). */
+export function loadHuman(): Promise<any> {
+  if (instancePromise) return instancePromise;
+  instancePromise = (async () => {
+    await loadScript();
+    const lib = window.Human;
+    const HumanCtor = lib?.Human ?? lib?.default ?? lib;
+    if (typeof HumanCtor !== "function") throw new Error("La librería de reconocimiento facial no es compatible.");
+    const human = new HumanCtor(HUMAN_CONFIG);
+    await human.load();
+    try {
+      await human.warmup();
+    } catch {
+      /* el precalentamiento es opcional */
+    }
+    return human;
+  })().catch((e) => {
+    instancePromise = null;
+    throw e;
+  });
+  return instancePromise;
+}
+
+/** Similitud (0..1) entre dos embeddings usando la API de Human si está disponible. */
+export function faceSimilarity(human: any, a: number[], b: number[]): number {
+  if (human?.match?.similarity) return human.match.similarity(a, b);
+  // Respaldo: similitud basada en distancia euclidiana normalizada.
+  let sum = 0;
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i++) sum += (a[i] - b[i]) ** 2;
+  return Math.max(0, 1 - Math.sqrt(sum));
+}

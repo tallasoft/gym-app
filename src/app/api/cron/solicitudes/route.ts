@@ -1,0 +1,25 @@
+import { expirarSolicitudesProducto } from "@/server/solicitudes";
+import { descongelarVencidas } from "@/server/suscripciones";
+import { cronUnauthorized } from "../auth";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+/**
+ * Tarea horaria:
+ *  - Rechaza pedidos online pendientes con más de 24 h y libera el stock reservado.
+ *  - Descongela suscripciones cuyo periodo de congelamiento ya terminó.
+ */
+export async function GET(req: Request) {
+  const denied = cronUnauthorized(req);
+  if (denied) return denied;
+  try {
+    const expirados = await expirarSolicitudesProducto();
+    await descongelarVencidas();
+    return Response.json({ ok: true, pedidosExpirados: expirados });
+  } catch (e) {
+    console.error("cron/solicitudes", e);
+    return Response.json({ ok: false, error: "Error al ejecutar la tarea" }, { status: 500 });
+  }
+}
