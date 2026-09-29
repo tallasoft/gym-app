@@ -30,8 +30,6 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files: contienen contraseñas y secretos, NUNCA subirlos (usa .env.example como plantilla)
-.env*
 
 # vercel
 .vercel
