@@ -16,7 +16,7 @@ export async function buscarSociosRapido(q: string, soloActivos = false) {
   if (term.length < 2) return [];
   return prisma.socio.findMany({
     where: {
-      OR: [{ nombreCompleto: { contains: term } }, { dni: { startsWith: term } }],
+      OR: [{ nombreCompleto: { contains: term, mode: "insensitive" } }, { dni: { startsWith: term } }],
       ...(soloActivos ? { estado: "ACTIVO" as const } : {}),
     },
     select: { id: true, nombreCompleto: true, dni: true, ruc: true, razonSocial: true, estado: true, telefono: true, email: true },

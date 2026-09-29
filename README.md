@@ -4,7 +4,8 @@ Aplicación web para administrar el gimnasio **The Jungle**: socios, membresías
 inventario, caja por turnos, facturación electrónica SUNAT, solicitudes online y un catálogo/tienda pública.
 
 Reemplaza al sistema anterior (backend Java/Spring `../gym-backend` + frontend React/Vite `../gym-frontend`)
-en **una sola aplicación Next.js**, reutilizando la **misma base de datos MySQL** (`gym_db`).
+en **una sola aplicación Next.js** sobre **PostgreSQL**. Los datos del sistema anterior (MySQL `gym_db`) se migran
+con un script incluido (ver [Base de datos](#base-de-datos)).
 
 ---
 
@@ -14,7 +15,7 @@ en **una sola aplicación Next.js**, reutilizando la **misma base de datos MySQL
 | --- | --- |
 | Framework | Next.js 16 (App Router, Server Components, Server Actions, Route Handlers) |
 | UI | React 19, Tailwind CSS v4, componentes estilo shadcn/ui sobre Radix UI, lucide-react, sonner |
-| Datos | Prisma 7 (`prisma-client` + adaptador `@prisma/adapter-mariadb`) sobre MySQL / MariaDB |
+| Datos | Prisma 7 (`prisma-client` + adaptador `@prisma/adapter-pg`) sobre PostgreSQL |
 | Autenticación | JWT HS256 (`jose`) en cookie httpOnly, contraseñas y PIN con `bcryptjs` |
 | Validación | zod 4 |
 | Imágenes | `sharp` (redimensionado + conversión a WEBP) |
@@ -42,7 +43,8 @@ en **una sola aplicación Next.js**, reutilizando la **misma base de datos MySQL
 ## Requisitos
 
 - Node.js 20.9 o superior
-- MySQL 8 / MariaDB 10.6+ (puede ser la BD existente `gym_db`)
+- PostgreSQL 14+ (probado con PostgreSQL 18)
+- Solo para migrar datos del sistema anterior: acceso a su MySQL, o el volcado `.sql` más un MySQL donde cargarlo
 
 ## Instalación
 
@@ -66,7 +68,8 @@ npm run dev          # http://localhost:3000
 
 | Variable | Descripción |
 | --- | --- |
-| `DATABASE_URL` | `mysql://usuario:clave@host:3306/gym_db` |
+| `DATABASE_URL` | `postgresql://usuario:clave@host:5432/gym_db` |
+| `MYSQL_URL` | Solo para la migración: BD MySQL de origen, `mysql://usuario:clave@host:3306/gym_db` |
 | `AUTH_SECRET` | Secreto para firmar la sesión (mínimo 32 caracteres, aleatorio) |
 | `AUTH_SESSION_HOURS` | Duración de la sesión en horas (por defecto 10) |
 | `APP_URL` | URL pública de la aplicación |
@@ -80,50 +83,56 @@ npm run dev          # http://localhost:3000
 
 ## Base de datos
 
-### Usar la BD existente (`gym_db` del sistema anterior)
+La aplicación usa **PostgreSQL**. El esquema (`prisma/schema.prisma`) conserva los mismos nombres de tablas y
+columnas del sistema anterior (`@@map` / `@map`), lo que permite copiar los datos tal cual.
 
-El esquema `prisma/schema.prisma` está **mapeado 1:1** a las tablas y columnas creadas por Hibernate
-(`@@map` / `@map`), por lo que la aplicación puede apuntar directamente a la base actual sin migrar datos.
-
-La BD heredada necesita un ajuste de estructura (probado con el volcado `old_db/gym_db.sql`):
-convierte las columnas `BIT(1)` a booleanos, `BIGINT` a `INT`, renombra índices/FKs de Hibernate y **elimina 5
-columnas obsoletas** (`usuarios.rol`, `usuarios.permisos`, `usuarios.bloqueado_hasta`, `productos.categoria`,
-`configuracion_web.whatsapp_number`). `usuarios.rol` es `NOT NULL` sin valor por defecto, así que sin quitarla no se
-podrían crear usuarios. Las tablas históricas `cierres_caja` y `egresos` se conservan.
-
-1. **Haz un backup** antes de cualquier cosa:
-   ```bash
-   mysqldump -u root -p --routines --single-transaction gym_db > gym_db_backup.sql
-   ```
-2. Importa el volcado en una base **nueva** (así el original queda intacto) y apunta `DATABASE_URL` a ella:
-   ```bash
-   mysql -u root -p -e "CREATE DATABASE gym_db_legacy CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
-   mysql -u root -p --default-character-set=utf8mb4 gym_db_legacy < gym_db_backup.sql
-   ```
-3. Genera y revisa el script de ajuste (no modifica nada), luego aplícalo:
-   ```bash
-   npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script -o ajuste.sql
-   mysql -u root -p --default-character-set=utf8mb4 gym_db_legacy < ajuste.sql
-   ```
-   Al volver a ejecutar el `migrate diff` debe responder `This is an empty migration.`
-4. Sincroniza permisos, roles base, categorías y el producto interno de membresías (idempotente):
-   ```bash
-   npm run db:seed
-   ```
-5. Cifra los PIN de administrador que el sistema anterior guardó en texto plano (idempotente; el PIN no cambia):
-   ```bash
-   npx tsx prisma/migrar-pines.ts
-   ```
-
-> ⚠️ **No ejecutes `npx prisma db push` contra producción sin backup.** Podría alterar tipos de columnas o índices
-> heredados. Si necesitas aplicar cambios de esquema, pruébalos primero en una copia de la base.
-
-### Base de datos nueva
+### Base de datos nueva (sin datos previos)
 
 ```bash
-npx prisma db push   # crea las tablas
-npm run db:seed      # permisos, roles, categorías, configuración y usuario admin
+createdb -U postgres gym_db   # o desde pgAdmin
+npx prisma db push            # crea las tablas
+npm run db:seed               # permisos, roles, categorías, configuración y usuario admin
 ```
+
+### Migrar los datos del sistema anterior (MySQL → PostgreSQL)
+
+El script `prisma/migrar-mysql-a-postgres.ts` copia **todas** las tablas conservando los IDs, ajusta las
+secuencias de PostgreSQL y trabaja en una única transacción (si algo falla, PostgreSQL queda como estaba).
+Acepta tanto la estructura original de Hibernate (columnas `BIT(1)`, columnas obsoletas) como la ya ajustada:
+copia solo las columnas que existen en ambos lados e informa las omitidas. Se niega a ejecutarse si el destino
+ya tiene datos (usa `--reemplazar` para vaciarlo antes). **Nunca modifica el MySQL de origen.**
+
+1. Crea la base vacía en PostgreSQL y sus tablas:
+   ```bash
+   createdb -U postgres gym_db
+   npx prisma db push
+   ```
+2. En `.env`, `DATABASE_URL` apunta a PostgreSQL y `MYSQL_URL` al MySQL de origen:
+   ```env
+   DATABASE_URL="postgresql://postgres:clave@localhost:5432/gym_db"
+   MYSQL_URL="mysql://root:clave@localhost:3306/gym_db"
+   ```
+   Si solo tienes el volcado `.sql`, cárgalo primero en cualquier MySQL (por ejemplo el de Laragon) y apunta
+   `MYSQL_URL` a esa base.
+3. Copia los datos, completa el catálogo base y cifra los PIN heredados (los dos últimos son idempotentes):
+   ```bash
+   npm run db:migrar-mysql
+   npm run db:seed
+   npx tsx prisma/migrar-pines.ts
+   ```
+4. Comprueba los totales (deben coincidir en ambas bases), por ejemplo:
+   ```sql
+   SELECT COUNT(*) FROM socios;  SELECT SUM(total) FROM ventas;  SELECT COUNT(*) FROM suscripciones WHERE activo;
+   ```
+
+Notas:
+- Columnas obsoletas del sistema anterior que **no** se copian: `usuarios.rol`, `usuarios.permisos`,
+  `usuarios.bloqueado_hasta`, `productos.categoria` y `configuracion_web.whatsapp_number` (reemplazadas por
+  `rol_id`, la tabla `rol_permiso` y `categoria_id`). Las tablas históricas `cierres_caja` y `egresos` sí se copian.
+- Las fechas se copian exactamente (hora de Lima, sin zona horaria), igual que las guardaba el sistema anterior.
+- Las búsquedas por nombre no distinguen mayúsculas/minúsculas (`mode: "insensitive"`).
+
+> ⚠️ Haz siempre un respaldo antes de tocar producción: `pg_dump -U postgres -Fc gym_db > gym_db.dump`
 
 ### Migrar imágenes subidas del sistema anterior
 
@@ -134,19 +143,20 @@ Las imágenes se guardan en la carpeta `uploads/` (en la raíz del proyecto) y s
 cp -r ../gym-backend/uploads/* uploads/
 ```
 
-El backend anterior guardaba URLs absolutas (`http://<servidor-anterior>/api/uploads/<archivo>`), que seguirán
+El backend anterior guardaba URLs absolutas (`https://<servidor-anterior>/api/uploads/<archivo>`), que seguirán
 funcionando mientras ese servidor siga accesible. Para que pasen a servirse desde la nueva aplicación (tras copiar
-los archivos), conviértelas en rutas relativas — **con backup previo**:
+los archivos), conviértelas en rutas relativas — **con respaldo previo**:
 
 ```sql
-UPDATE productos     SET imagen_url      = SUBSTRING(imagen_url,      LOCATE('/api/uploads/', imagen_url))      WHERE imagen_url      LIKE 'http%/api/uploads/%';
-UPDATE membresias    SET imagen_url      = SUBSTRING(imagen_url,      LOCATE('/api/uploads/', imagen_url))      WHERE imagen_url      LIKE 'http%/api/uploads/%';
-UPDATE slider_web    SET imagen_url      = SUBSTRING(imagen_url,      LOCATE('/api/uploads/', imagen_url))      WHERE imagen_url      LIKE 'http%/api/uploads/%';
-UPDATE configuracion_web SET logo_url    = SUBSTRING(logo_url,        LOCATE('/api/uploads/', logo_url))        WHERE logo_url        LIKE 'http%/api/uploads/%';
-UPDATE solicitudes_membresia SET comprobante_url = SUBSTRING(comprobante_url, LOCATE('/api/uploads/', comprobante_url)) WHERE comprobante_url LIKE 'http%/api/uploads/%';
-UPDATE solicitudes_producto  SET comprobante_url = SUBSTRING(comprobante_url, LOCATE('/api/uploads/', comprobante_url)) WHERE comprobante_url LIKE 'http%/api/uploads/%';
+UPDATE productos     SET imagen_url      = substring(imagen_url      from '/api/uploads/.*$') WHERE imagen_url      LIKE 'http%/api/uploads/%';
+UPDATE membresias    SET imagen_url      = substring(imagen_url      from '/api/uploads/.*$') WHERE imagen_url      LIKE 'http%/api/uploads/%';
+UPDATE slider_web    SET imagen_url      = substring(imagen_url      from '/api/uploads/.*$') WHERE imagen_url      LIKE 'http%/api/uploads/%';
+UPDATE configuracion_web SET logo_url    = substring(logo_url        from '/api/uploads/.*$') WHERE logo_url        LIKE 'http%/api/uploads/%';
+UPDATE solicitudes_membresia SET comprobante_url = substring(comprobante_url from '/api/uploads/.*$') WHERE comprobante_url LIKE 'http%/api/uploads/%';
+UPDATE solicitudes_producto  SET comprobante_url = substring(comprobante_url from '/api/uploads/.*$') WHERE comprobante_url LIKE 'http%/api/uploads/%';
 ```
 
+Hazlo solo para archivos que realmente existan en `uploads/`; si no, la imagen quedará rota.
 Las imágenes nuevas se validan, se redimensionan (máx. 1200 px) y se guardan como WEBP.
 
 ## Tareas programadas (cron)
@@ -189,7 +199,7 @@ npm start
 - El PIN de administrador se guardaba en **texto plano** al crear usuarios: ahora siempre se cifra con bcrypt y
   cambiarlo exige el PIN actual.
 - Endpoints públicos exponían **hashes de contraseñas y descriptores faciales** de socios: la API pública ahora
-  devuelve solo nombre y teléfono, y nunca se envían hashes al navegador.
+  devuelve solo el nombre, y nunca se envían hashes al navegador.
 - Error del nombre de usuario guardado en `localStorage` (la sesión ahora vive en una cookie httpOnly firmada y el
   usuario se recarga desde la BD en cada petición: desactivar un usuario o cambiar permisos tiene efecto inmediato).
 - **Stock a prueba de concurrencia**: descuentos atómicos dentro de transacciones (no se vende stock inexistente).
@@ -214,7 +224,7 @@ En una base **sin usuarios**, el seed crea:
 Al ingresar por primera vez: cambia la contraseña (menú de usuario → *Cambiar contraseña*) y asigna un **PIN de
 administrador** en *Personal y roles* (necesario para autorizar retiros de caja).
 
-Si usas la BD existente, los usuarios y contraseñas actuales siguen funcionando (mismos hashes bcrypt).
+Si migraste los datos del sistema anterior, los usuarios y contraseñas actuales siguen funcionando (mismos hashes bcrypt).
 
 ## Scripts
 

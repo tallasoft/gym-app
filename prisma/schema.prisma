@@ -1,6 +1,5 @@
-// Esquema Prisma mapeado 1:1 a la base de datos MySQL existente (gym_db)
-// creada originalmente por Hibernate. Los nombres de tablas y columnas se
-// conservan con @@map / @map para poder apuntar a la BD actual sin migrar datos.
+// Esquema Prisma (PostgreSQL). Los nombres de tablas y columnas se conservan con @@map / @map
+// iguales a la BD original (MySQL/Hibernate) para facilitar la migración de datos.
 
 generator client {
   provider = "prisma-client"
@@ -8,7 +7,7 @@ generator client {
 }
 
 datasource db {
-  provider = "mysql"
+  provider = "postgresql"
 }
 
 // ───────────────────────────── Seguridad ─────────────────────────────
@@ -22,9 +21,9 @@ model Usuario {
   intentosFallidos  Int       @default(0) @map("intentos_fallidos")
   pinAdmin          String?   @map("pin_admin") @db.VarChar(64)
   creadoPor         String?   @map("creado_por") @db.VarChar(50)
-  fechaCreacion     DateTime? @map("fecha_creacion") @db.DateTime(6)
+  fechaCreacion     DateTime? @map("fecha_creacion") @db.Timestamp(6)
   modificadoPor     String?   @map("modificado_por") @db.VarChar(50)
-  fechaModificacion DateTime? @map("fecha_modificacion") @db.DateTime(6)
+  fechaModificacion DateTime? @map("fecha_modificacion") @db.Timestamp(6)
 
   rol Rol @relation(fields: [rolId], references: [id])
 
@@ -83,11 +82,11 @@ model Socio {
   email             String?     @db.VarChar(150)
   fechaNacimiento   DateTime?   @map("fecha_nacimiento") @db.Date
   estado            EstadoSocio
-  faceDescriptor    String?     @map("face_descriptor") @db.LongText
+  faceDescriptor    String?     @map("face_descriptor") @db.Text
   creadoPor         String?     @map("creado_por") @db.VarChar(50)
-  fechaCreacion     DateTime?   @map("fecha_creacion") @db.DateTime(6)
+  fechaCreacion     DateTime?   @map("fecha_creacion") @db.Timestamp(6)
   modificadoPor     String?     @map("modificado_por") @db.VarChar(50)
-  fechaModificacion DateTime?   @map("fecha_modificacion") @db.DateTime(6)
+  fechaModificacion DateTime?   @map("fecha_modificacion") @db.Timestamp(6)
 
   suscripciones Suscripcion[]
   asistencias   Asistencia[]
@@ -114,9 +113,9 @@ model Membresia {
   mostrarEnCatalogo    Boolean         @default(false) @map("mostrar_en_catalogo")
   estado               EstadoMembresia
   creadoPor            String?         @map("creado_por") @db.VarChar(50)
-  fechaCreacion        DateTime?       @map("fecha_creacion") @db.DateTime(6)
+  fechaCreacion        DateTime?       @map("fecha_creacion") @db.Timestamp(6)
   modificadoPor        String?         @map("modificado_por") @db.VarChar(50)
-  fechaModificacion    DateTime?       @map("fecha_modificacion") @db.DateTime(6)
+  fechaModificacion    DateTime?       @map("fecha_modificacion") @db.Timestamp(6)
 
   suscripciones Suscripcion[]
   solicitudes   SolicitudMembresia[]
@@ -176,7 +175,7 @@ model Pago {
   id            Int        @id @default(autoincrement())
   suscripcionId Int        @map("suscripcion_id")
   monto         Decimal    @db.Decimal(10, 2)
-  fechaPago     DateTime   @map("fecha_pago") @db.DateTime(6)
+  fechaPago     DateTime   @map("fecha_pago") @db.Timestamp(6)
   metodoPago    MetodoPago @map("metodo_pago")
   comentario    String?    @db.VarChar(255)
   ventaId       Int?       @unique @map("venta_id")
@@ -190,7 +189,7 @@ model Pago {
 model Asistencia {
   id               Int      @id @default(autoincrement())
   socioId          Int      @map("socio_id")
-  fechaHoraIngreso DateTime @map("fecha_hora_ingreso") @db.DateTime(6)
+  fechaHoraIngreso DateTime @map("fecha_hora_ingreso") @db.Timestamp(6)
 
   socio Socio @relation(fields: [socioId], references: [id])
 
@@ -222,9 +221,9 @@ model Producto {
   fechaVencimiento  DateTime? @map("fecha_vencimiento") @db.Date
   activo            Boolean   @default(true)
   creadoPor         String?   @map("creado_por") @db.VarChar(50)
-  fechaCreacion     DateTime? @map("fecha_creacion") @db.DateTime(6)
+  fechaCreacion     DateTime? @map("fecha_creacion") @db.Timestamp(6)
   modificadoPor     String?   @map("modificado_por") @db.VarChar(50)
-  fechaModificacion DateTime? @map("fecha_modificacion") @db.DateTime(6)
+  fechaModificacion DateTime? @map("fecha_modificacion") @db.Timestamp(6)
 
   categoria        CategoriaProducto?          @relation(fields: [categoriaId], references: [id])
   detallesVenta    DetalleVenta[]
@@ -249,7 +248,7 @@ model MovimientoInventario {
   stockNuevo    Int                      @map("stock_nuevo")
   motivo        String?                  @db.VarChar(500)
   referencia    String?                  @db.VarChar(255)
-  fechaCreacion DateTime                 @default(now()) @map("fecha_creacion") @db.DateTime(6)
+  fechaCreacion DateTime                 @default(now()) @map("fecha_creacion") @db.Timestamp(6)
 
   producto Producto @relation(fields: [productoId], references: [id])
 
@@ -268,7 +267,7 @@ model Venta {
   id                Int             @id @default(autoincrement())
   sesionId          Int?            @map("sesion_id")
   socioId           Int?            @map("socio_id")
-  fecha             DateTime        @default(now()) @db.DateTime(6)
+  fecha             DateTime        @default(now()) @db.Timestamp(6)
   total             Decimal         @db.Decimal(10, 2)
   totalEfectivo     Decimal         @default(0) @map("total_efectivo") @db.Decimal(10, 2)
   metodoPago        MetodoPago?     @map("metodo_pago")
@@ -286,11 +285,11 @@ model Venta {
   activo            Boolean         @default(true)
   motivoAnulacion   String?         @map("motivo_anulacion") @db.VarChar(255)
   anuladoPor        String?         @map("anulado_por") @db.VarChar(100)
-  anuladoAt         DateTime?       @map("anulado_at") @db.DateTime(6)
+  anuladoAt         DateTime?       @map("anulado_at") @db.Timestamp(6)
   creadoPor         String?         @map("creado_por") @db.VarChar(50)
-  fechaCreacion     DateTime?       @map("fecha_creacion") @db.DateTime(6)
+  fechaCreacion     DateTime?       @map("fecha_creacion") @db.Timestamp(6)
   modificadoPor     String?         @map("modificado_por") @db.VarChar(50)
-  fechaModificacion DateTime?       @map("fecha_modificacion") @db.DateTime(6)
+  fechaModificacion DateTime?       @map("fecha_modificacion") @db.Timestamp(6)
 
   sesion      SesionCaja?          @relation(fields: [sesionId], references: [id])
   socio       Socio?               @relation(fields: [socioId], references: [id])
@@ -341,8 +340,8 @@ model SesionCaja {
   id                 Int          @id @default(autoincrement())
   turno              String       @default("General") @db.VarChar(50)
   username           String       @db.VarChar(100)
-  aperturaAt         DateTime     @default(now()) @map("apertura_at") @db.DateTime(6)
-  cierreAt           DateTime?    @map("cierre_at") @db.DateTime(6)
+  aperturaAt         DateTime     @default(now()) @map("apertura_at") @db.Timestamp(6)
+  cierreAt           DateTime?    @map("cierre_at") @db.Timestamp(6)
   montoInicial       Decimal      @default(0) @map("monto_inicial") @db.Decimal(10, 2)
   montoFinalEsperado Decimal?     @map("monto_final_esperado") @db.Decimal(10, 2)
   montoFinalReal     Decimal?     @map("monto_final_real") @db.Decimal(10, 2)
@@ -372,7 +371,7 @@ model MovimientoCaja {
   monto         Decimal            @db.Decimal(10, 2)
   username      String             @db.VarChar(100)
   autorizadoPor String?            @map("autorizado_por") @db.VarChar(100)
-  fecha         DateTime           @default(now()) @db.DateTime(6)
+  fecha         DateTime           @default(now()) @db.Timestamp(6)
 
   sesion SesionCaja @relation(fields: [sesionId], references: [id])
 
@@ -386,7 +385,7 @@ model LogAnulacion {
   motivo                String   @db.VarChar(500)
   anuladoPor            String   @map("anulado_por") @db.VarChar(100)
   montoDevueltoEfectivo Decimal  @default(0) @map("monto_devuelto_efectivo") @db.Decimal(10, 2)
-  fecha                 DateTime @default(now()) @db.DateTime(6)
+  fecha                 DateTime @default(now()) @db.Timestamp(6)
 
   venta  Venta       @relation(fields: [ventaId], references: [id])
   sesion SesionCaja? @relation(fields: [sesionId], references: [id])
@@ -413,7 +412,7 @@ model SolicitudMembresia {
   membresiaId     Int             @map("membresia_id")
   comprobanteUrl  String?         @map("comprobante_url") @db.VarChar(500)
   estado          EstadoSolicitud @default(PENDIENTE)
-  fechaSolicitud  DateTime        @default(now()) @map("fecha_solicitud") @db.DateTime(6)
+  fechaSolicitud  DateTime        @default(now()) @map("fecha_solicitud") @db.Timestamp(6)
 
   membresia Membresia @relation(fields: [membresiaId], references: [id])
 
@@ -430,7 +429,7 @@ model SolicitudProducto {
   total           Decimal         @db.Decimal(10, 2)
   comprobanteUrl  String?         @map("comprobante_url") @db.VarChar(500)
   estado          EstadoSolicitud @default(PENDIENTE)
-  fechaSolicitud  DateTime        @default(now()) @map("fecha_solicitud") @db.DateTime(6)
+  fechaSolicitud  DateTime        @default(now()) @map("fecha_solicitud") @db.Timestamp(6)
   ventaId         Int?            @map("venta_id")
 
   venta Venta?                     @relation(fields: [ventaId], references: [id])
@@ -478,8 +477,8 @@ model CierreCajaLegacy {
   diferencia         Decimal?  @db.Decimal(10, 2)
   estado             String    @db.VarChar(20)
   observaciones      String?   @db.VarChar(500)
-  createdAt          DateTime  @map("created_at") @db.DateTime(6)
-  closedAt           DateTime? @map("closed_at") @db.DateTime(6)
+  createdAt          DateTime  @map("created_at") @db.Timestamp(6)
+  closedAt           DateTime? @map("closed_at") @db.Timestamp(6)
   resumenJson        String?   @map("resumen_json") @db.Text
 
   @@map("cierres_caja")
@@ -489,7 +488,7 @@ model EgresoLegacy {
   id          Int      @id @default(autoincrement())
   descripcion String   @db.VarChar(255)
   monto       Decimal  @db.Decimal(10, 2)
-  fecha       DateTime @db.DateTime(6)
+  fecha       DateTime @db.Timestamp(6)
   username    String   @db.VarChar(100)
 
   @@map("egresos")
