@@ -5,8 +5,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * Autocompletado del checkout del catálogo. Devuelve SOLO el nombre:
- * nunca teléfono, email, datos biométricos ni información de suscripciones.
+ * Autocompletado del checkout del catálogo. Devuelve datos del socio (nombre, teléfono, email)
+ * para autocompletar el formulario de compra.
  */
 export async function GET(req: Request, { params }: { params: Promise<{ dni: string }> }) {
   const { dni } = await params;
@@ -14,7 +14,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ dni: str
   if (!rateLimit(`public-socio:${clientIp(req.headers)}`)) {
     return Response.json({ error: "Demasiadas consultas. Espera un minuto e intenta nuevamente." }, { status: 429 });
   }
-  const socio = await prisma.socio.findUnique({ where: { dni }, select: { nombreCompleto: true } });
+  const socio = await prisma.socio.findUnique({
+    where: { dni },
+    select: { nombreCompleto: true, telefono: true, email: true },
+  });
   if (!socio) return Response.json({ error: "No encontrado" }, { status: 404 });
-  return Response.json({ nombreCompleto: socio.nombreCompleto });
+  return Response.json({
+    nombreCompleto: socio.nombreCompleto,
+    telefono: socio.telefono ?? "",
+    email: socio.email ?? "",
+  });
 }

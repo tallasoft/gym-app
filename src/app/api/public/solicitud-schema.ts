@@ -10,11 +10,9 @@ export const clienteSchema = z.object({
   email: z
     .string()
     .trim()
-    .max(150)
-    .optional()
-    .nullable()
-    .transform((v) => (v ? v : null))
-    .pipe(z.string().email("Correo electrónico inválido").nullable()),
+    .min(1, "El correo electrónico es obligatorio")
+    .email("Correo electrónico inválido")
+    .max(150),
   numeroOperacion: z.string().trim().regex(/^\d{6,15}$/, "El N° de operación debe tener entre 6 y 15 dígitos"),
   comprobanteUrl: z
     .string()

@@ -18,13 +18,17 @@ function getTransporter() {
   return transporter;
 }
 
-/** Envía un correo sin bloquear ni romper el flujo principal si falla. */
-export function sendMail(to: string | null | undefined, subject: string, html: string) {
+/** Envía un correo y devuelve la promesa para que el llamador pueda hacer await. */
+export async function sendMail(to: string | null | undefined, subject: string, html: string) {
   const t = getTransporter();
   if (!t || !to) return;
-  t.sendMail({ from: `"${GYM}" <${process.env.MAIL_FROM}>`, to, subject, html }).catch((e) =>
-    console.warn("No se pudo enviar correo:", e?.message),
-  );
+  try {
+    const info = await t.sendMail({ from: `"${GYM}" <${process.env.MAIL_FROM}>`, to, subject, html });
+    console.log(`[email] Enviado a ${to} — MessageID: ${info.messageId}`);
+  } catch (e: unknown) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.warn("[email] No se pudo enviar correo:", msg);
+  }
 }
 
 function layout(title: string, body: string) {
@@ -56,7 +60,7 @@ type SuscripcionMail = {
   membresia: { nombre: string; duracionDias: number; precio: number };
 };
 
-export function mailConfirmacionPlan(s: SuscripcionMail, numeroOperacion?: string | null) {
+export async function mailConfirmacionPlan(s: SuscripcionMail, numeroOperacion?: string | null) {
   const items: [string, string][] = [
     ["Plan", s.membresia.nombre],
     ["Duración", `${s.membresia.duracionDias} días`],
@@ -66,7 +70,7 @@ export function mailConfirmacionPlan(s: SuscripcionMail, numeroOperacion?: strin
     ["DNI", s.socio.dni],
   ];
   if (numeroOperacion) items.push(["N° de operación", numeroOperacion]);
-  sendMail(
+  await sendMail(
     s.socio.email,
     `Confirmación de membresía — ${s.membresia.nombre}`,
     layout(
@@ -76,8 +80,8 @@ export function mailConfirmacionPlan(s: SuscripcionMail, numeroOperacion?: strin
   );
 }
 
-export function mailAlertaVencimiento(s: SuscripcionMail) {
-  sendMail(
+export async function mailAlertaVencimiento(s: SuscripcionMail) {
+  await sendMail(
     s.socio.email,
     "Tu membresía está por vencer",
     layout(
@@ -89,7 +93,7 @@ export function mailAlertaVencimiento(s: SuscripcionMail) {
   );
 }
 
-export function mailPedidoListo(p: {
+export async function mailPedidoListo(p: {
   id: number;
   nombreCompleto: string;
   email: string | null;
@@ -99,7 +103,7 @@ export function mailPedidoListo(p: {
   const detalle = p.items.map(
     (i) => [`${i.cantidad} × ${i.producto.nombre}`, formatMoney(i.cantidad * i.precioUnitario)] as [string, string],
   );
-  sendMail(
+  await sendMail(
     p.email,
     `Tu pedido SOL-${p.id} está listo para recoger`,
     layout(
@@ -107,6 +111,67 @@ export function mailPedidoListo(p: {
       `<p>Hola <b>${p.nombreCompleto}</b>,</p><p>Tu pago fue verificado. Acércate a recepción con este código:</p>
       <div style="font-size:28px;font-weight:700;letter-spacing:3px;text-align:center;padding:16px;background:#ecfdf5;color:#065f46;border-radius:8px">SOL-${p.id}</div>
       ${rows([...detalle, ["Total", formatMoney(p.total)]])}`,
+    ),
+  );
+}
+
+/**
+ * Se envía en el momento en que el cliente envía el formulario de compra de membresía.
+ * Le confirma que recibimos su solicitud y le da el código SOL-XXX para hacer seguimiento.
+ */
+export async function mailSolicitudMembresiaRecibida(p: {
+  id: number;
+  nombreCompleto: string;
+  email: string;
+  nombrePlan: string;
+  duracionDias: number;
+  precio: number;
+  numeroOperacion: string;
+}) {
+  await sendMail(
+    p.email,
+    `Solicitud de membresía recibida — ${p.nombrePlan}`,
+    layout(
+      "Recibimos tu solicitud de membresía",
+      `<p>Hola <b>${p.nombreCompleto}</b>,</p>
+      <p>Tu solicitud fue registrada correctamente. Estamos validando tu pago y te confirmaremos la activación de tu membresía por este correo.</p>
+      ${rows([
+        ["Plan", p.nombrePlan],
+        ["Duración", `${p.duracionDias} días`],
+        ["Precio", formatMoney(p.precio)],
+        ["N° de operación", p.numeroOperacion],
+      ])}
+      <p style="color:#71717a;font-size:13px">Una vez aprobado recibirás otro correo confirmando que tu membresía está activa. Puedes presentarte en recepción mostrando tu DNI.</p>`,
+    ),
+  );
+}
+
+/**
+ * Se envía en el momento en que el cliente envía el pedido de productos.
+ * Le confirma que recibimos su pedido y le da el código SOL-XXX para recoger en recepción.
+ */
+export async function mailSolicitudProductoRecibida(p: {
+  id: number;
+  nombreCompleto: string;
+  email: string;
+  total: number;
+  numeroOperacion: string;
+  items: { cantidad: number; precioUnitario: number; nombre: string }[];
+}) {
+  const codigo = `SOL-${p.id}`;
+  const detalle = p.items.map(
+    (i) => [`${i.cantidad} × ${i.nombre}`, formatMoney(i.cantidad * i.precioUnitario)] as [string, string],
+  );
+  await sendMail(
+    p.email,
+    `Pedido recibido — ${codigo}`,
+    layout(
+      "Recibimos tu pedido",
+      `<p>Hola <b>${p.nombreCompleto}</b>,</p>
+      <p>Tu pedido fue registrado. Validaremos tu pago y separaremos los productos. Guarda este código para recogerlos en recepción:</p>
+      <div style="font-size:28px;font-weight:700;letter-spacing:3px;text-align:center;padding:16px;background:#ecfdf5;color:#065f46;border-radius:8px">${codigo}</div>
+      ${rows([...detalle, ["Total", formatMoney(p.total)], ["N° de operación", p.numeroOperacion]])}
+      <p style="color:#71717a;font-size:13px">Cuando tu pago sea verificado recibirás otro correo avisándote que el pedido está listo para recoger.</p>`,
     ),
   );
 }

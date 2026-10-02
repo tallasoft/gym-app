@@ -39,7 +39,8 @@ function validar(f: Form): Errors {
   if (!/^\d{8}$/.test(f.dni)) e.dni = "El DNI debe tener 8 dígitos";
   if (f.nombreCompleto.trim().length < 3) e.nombreCompleto = "Ingresa tu nombre completo";
   if (!/^\d{9}$/.test(f.telefono)) e.telefono = "El teléfono debe tener 9 dígitos";
-  if (f.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) e.email = "Correo electrónico inválido";
+  if (!f.email.trim()) e.email = "El correo es obligatorio (recibirás el código de entrega aquí)";
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) e.email = "Correo electrónico inválido";
   if (!/^\d{6,15}$/.test(f.numeroOperacion)) e.numeroOperacion = "Entre 6 y 15 dígitos";
   if (!f.comprobanteUrl) e.comprobanteUrl = "Adjunta la captura de tu pago";
   return e;
@@ -121,16 +122,20 @@ function CheckoutBody({
     ultimoDni.current = dni;
     setBuscando(true);
     try {
+      // Primero busca en la base de datos de socios registrados
       const r = await fetch(`/api/public/socio/${dni}`, { cache: "no-store" });
       if (r.ok) {
-        const j = (await r.json()) as { nombreCompleto?: string; telefono?: string };
+        const j = (await r.json()) as { nombreCompleto?: string; telefono?: string; email?: string };
         setForm((f) => ({
           ...f,
           nombreCompleto: j.nombreCompleto ?? f.nombreCompleto,
-          telefono: f.telefono || (j.telefono && /^\d{9}$/.test(j.telefono) ? j.telefono : ""),
+          telefono: j.telefono && /^\d{9}$/.test(j.telefono) ? j.telefono : f.telefono,
+          email: j.email ? j.email : f.email,
         }));
+        setErrors((e) => ({ ...e, nombreCompleto: undefined, telefono: undefined, email: undefined }));
         return;
       }
+      // Si no está registrado, consulta RENIEC para el nombre
       const r2 = await fetch(`/api/consultas/dni/${dni}`, { cache: "no-store" });
       if (r2.ok) {
         const j = (await r2.json()) as { nombreCompleto?: string | null };
@@ -153,7 +158,7 @@ function CheckoutBody({
       dni: form.dni,
       nombreCompleto: form.nombreCompleto.trim(),
       telefono: form.telefono,
-      email: form.email.trim() || null,
+      email: form.email.trim(),
       numeroOperacion: form.numeroOperacion,
       comprobanteUrl: form.comprobanteUrl,
     };
@@ -308,7 +313,7 @@ function CheckoutBody({
                   onChange={(e) => set("telefono", e.target.value.replace(/\D/g, "").slice(0, 9))}
                 />
               </Field>
-              <Field label="Correo (opcional)" htmlFor="co-email" error={errors.email} hint="Te avisaremos cuando esté listo.">
+              <Field label="Correo electrónico" htmlFor="co-email" required error={errors.email} hint="Aquí recibirás el código de entrega.">
                 <Input
                   id="co-email"
                   type="email"
@@ -486,19 +491,35 @@ function Exito({ codigo, tipo, onClose }: { codigo: string; tipo: CheckoutTarget
       <div className="flex size-16 items-center justify-center rounded-full bg-success/15 text-success">
         <CheckCircle2 className="size-9" />
       </div>
-      <DialogTitle className="mt-5 text-2xl font-bold tracking-tight">¡Pedido recibido!</DialogTitle>
-      <DialogDescription className="mt-2 max-w-md">
-        {tipo === "plan"
-          ? "Validaremos tu pago y activaremos tu membresía. Te confirmaremos por correo o WhatsApp."
-          : "Validaremos tu pago y separaremos tus productos. Presenta este código en recepción para recogerlos."}
-      </DialogDescription>
-      <div className="mt-6 rounded-xl border-2 border-dashed border-primary/40 bg-primary/5 px-8 py-4">
-        <p className="text-xs font-medium tracking-widest text-muted-foreground uppercase">Código de solicitud</p>
-        <p className="tabular mt-1 text-3xl font-bold tracking-wider text-primary">{codigo}</p>
-      </div>
-      <p className="mt-4 flex items-center gap-1.5 text-xs text-muted-foreground">
-        <MessageCircle className="size-3.5" /> Guarda una captura de esta pantalla.
-      </p>
+
+      {tipo === "plan" ? (
+        <>
+          <DialogTitle className="mt-5 text-2xl font-bold tracking-tight">¡Solicitud enviada!
+          </DialogTitle>
+          <DialogDescription className="mt-2 max-w-md">
+            Recibimos tu solicitud de membresía. Validaremos tu pago y te confirmaremos la activación por correo electrónico.
+          </DialogDescription>
+          <div className="mt-6 rounded-xl border bg-muted/40 px-6 py-4 text-sm text-muted-foreground">
+            <p>📧 Te enviaremos un correo con los detalles de tu plan una vez verificado el pago.</p>
+          </div>
+        </>
+      ) : (
+        <>
+          <DialogTitle className="mt-5 text-2xl font-bold tracking-tight">¡Pedido recibido!
+          </DialogTitle>
+          <DialogDescription className="mt-2 max-w-md">
+            Validaremos tu pago y separaremos tus productos. Presenta este código en recepción para recogerlos.
+          </DialogDescription>
+          <div className="mt-6 rounded-xl border-2 border-dashed border-primary/40 bg-primary/5 px-8 py-4">
+            <p className="text-xs font-medium tracking-widest text-muted-foreground uppercase">Código de solicitud</p>
+            <p className="tabular mt-1 text-3xl font-bold tracking-wider text-primary">{codigo}</p>
+          </div>
+          <p className="mt-4 flex items-center gap-1.5 text-xs text-muted-foreground">
+            <MessageCircle className="size-3.5" /> Guarda una captura de esta pantalla o revisa tu correo.
+          </p>
+        </>
+      )}
+
       <Button className="mt-6" onClick={onClose}>
         Seguir comprando
       </Button>

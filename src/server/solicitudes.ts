@@ -4,7 +4,7 @@ import { fail } from "@/lib/action";
 import { addDays, nowLocal } from "@/lib/dates";
 import { num } from "@/lib/serialize";
 import { round2 } from "@/lib/utils";
-import { mailPedidoListo } from "@/lib/integrations/email";
+import { mailPedidoListo, mailSolicitudMembresiaRecibida, mailSolicitudProductoRecibida } from "@/lib/integrations/email";
 import { crearSuscripcion } from "@/server/suscripciones";
 import { moverStock } from "@/server/inventario";
 import { registrarVenta } from "@/server/ventas";
@@ -21,7 +21,7 @@ export type DatosCliente = {
   dni: string;
   nombreCompleto: string;
   telefono: string;
-  email?: string | null;
+  email: string;
   numeroOperacion: string;
   comprobanteUrl: string;
 };
@@ -32,12 +32,12 @@ export async function crearSolicitudMembresia(d: DatosCliente & { membresiaId: n
   if (await operacionUsada(d.numeroOperacion)) fail("El número de operación ingresado ya ha sido registrado.");
   const m = await prisma.membresia.findUnique({ where: { id: d.membresiaId } });
   if (!m || m.estado !== "DISPONIBLE" || !m.mostrarEnCatalogo) fail("El plan seleccionado no está disponible.");
-  return prisma.solicitudMembresia.create({
+  const sol = await prisma.solicitudMembresia.create({
     data: {
       dni: d.dni,
       nombreCompleto: d.nombreCompleto,
       telefono: d.telefono,
-      email: d.email || null,
+      email: d.email,
       numeroOperacion: d.numeroOperacion,
       comprobanteUrl: d.comprobanteUrl,
       membresiaId: m.id,
@@ -45,6 +45,17 @@ export async function crearSolicitudMembresia(d: DatosCliente & { membresiaId: n
       fechaSolicitud: nowLocal(),
     },
   });
+  // Enviar confirmación al correo del cliente (sin código, solo info del plan)
+  await mailSolicitudMembresiaRecibida({
+    id: sol.id,
+    nombreCompleto: d.nombreCompleto,
+    email: d.email,
+    nombrePlan: m.nombre,
+    duracionDias: m.duracionDias,
+    precio: Number(m.precio),
+    numeroOperacion: d.numeroOperacion,
+  });
+  return sol;
 }
 
 /** Crea el pedido y reserva el stock inmediatamente. El total se calcula con precios del servidor. */
@@ -52,24 +63,29 @@ export async function crearSolicitudProducto(d: DatosCliente & { items: { produc
   if (!d.items.length) fail("El pedido debe incluir al menos un producto.");
   if (await operacionUsada(d.numeroOperacion)) fail("El número de operación ingresado ya ha sido registrado.");
 
-  return prisma.$transaction(async (tx) => {
+  // Guardamos datos para el email fuera de la transacción
+  let itemsParaMail: { cantidad: number; precioUnitario: number; nombre: string }[] = [];
+  let totalCalculado = 0;
+
+  const sol = await prisma.$transaction(async (tx) => {
     const productos = await tx.producto.findMany({ where: { id: { in: d.items.map((i) => i.productoId) }, activo: true } });
     const items = d.items.map((i) => {
       const p = productos.find((x) => x.id === i.productoId);
       if (!p) fail("Uno de los productos ya no está disponible.");
       return { producto: p, cantidad: i.cantidad, precioUnitario: num(p.precio) };
     });
-    const total = round2(items.reduce((a, i) => a + i.cantidad * i.precioUnitario, 0));
+    totalCalculado = round2(items.reduce((a, i) => a + i.cantidad * i.precioUnitario, 0));
+    itemsParaMail = items.map((i) => ({ cantidad: i.cantidad, precioUnitario: i.precioUnitario, nombre: i.producto.nombre }));
 
-    const sol = await tx.solicitudProducto.create({
+    const creado = await tx.solicitudProducto.create({
       data: {
         dni: d.dni,
         nombreCompleto: d.nombreCompleto,
         telefono: d.telefono,
-        email: d.email || null,
+        email: d.email,
         numeroOperacion: d.numeroOperacion,
         comprobanteUrl: d.comprobanteUrl,
-        total,
+        total: totalCalculado,
         estado: "PENDIENTE",
         fechaSolicitud: nowLocal(),
         items: {
@@ -83,11 +99,23 @@ export async function crearSolicitudProducto(d: DatosCliente & { items: { produc
         tipo: "SALIDA",
         cantidad: i.cantidad,
         motivo: "Reserva pedido online",
-        referencia: `SOL-${sol.id}`,
+        referencia: `SOL-${creado.id}`,
       });
     }
-    return sol;
+    return creado;
   });
+
+  // Enviar código SOL al correo del cliente, fuera de la transacción y con await
+  await mailSolicitudProductoRecibida({
+    id: sol.id,
+    nombreCompleto: d.nombreCompleto,
+    email: d.email,
+    total: totalCalculado,
+    numeroOperacion: d.numeroOperacion,
+    items: itemsParaMail,
+  });
+
+  return sol;
 }
 
 // ─────────────── Gestión interna ───────────────
