@@ -4,7 +4,7 @@ import { fail } from "@/lib/action";
 import { addDays, nowLocal } from "@/lib/dates";
 import { num } from "@/lib/serialize";
 import { round2 } from "@/lib/utils";
-import { mailPedidoListo, mailSolicitudMembresiaRecibida, mailSolicitudProductoRecibida } from "@/lib/integrations/email";
+import { mailPedidoListo, mailSolicitudMembresiaRecibida, mailSolicitudProductoRecibida, mailSolicitudMembresiaRechazada, mailSolicitudProductoRechazada } from "@/lib/integrations/email";
 import { crearSuscripcion } from "@/server/suscripciones";
 import { moverStock } from "@/server/inventario";
 import { registrarVenta } from "@/server/ventas";
@@ -156,10 +156,18 @@ export async function aprobarSolicitudMembresia(id: number, username: string) {
 }
 
 export async function rechazarSolicitudMembresia(id: number) {
-  const sol = await prisma.solicitudMembresia.findUnique({ where: { id } });
+  const sol = await prisma.solicitudMembresia.findUnique({ where: { id }, include: { membresia: true } });
   if (!sol) fail("Solicitud no encontrada.");
   if (sol.estado !== "PENDIENTE") fail("La solicitud ya no se encuentra pendiente.");
-  return prisma.solicitudMembresia.update({ where: { id }, data: { estado: "RECHAZADA" } });
+  const updated = await prisma.solicitudMembresia.update({ where: { id }, data: { estado: "RECHAZADA" } });
+
+  await mailSolicitudMembresiaRechazada({
+    nombreCompleto: updated.nombreCompleto,
+    email: updated.email,
+    nombrePlan: sol.membresia.nombre,
+  });
+
+  return updated;
 }
 
 export async function aprobarSolicitudProducto(id: number, username: string) {
@@ -217,8 +225,14 @@ async function liberarStock(id: number, estado: "RECHAZADA") {
   });
 }
 
-export function rechazarSolicitudProducto(id: number) {
-  return liberarStock(id, "RECHAZADA");
+export async function rechazarSolicitudProducto(id: number) {
+  const result = await liberarStock(id, "RECHAZADA");
+  await mailSolicitudProductoRechazada({
+    id: result.id,
+    nombreCompleto: result.nombreCompleto,
+    email: result.email,
+  });
+  return result;
 }
 
 export async function entregarSolicitudProducto(id: number) {
@@ -238,7 +252,12 @@ export async function expirarSolicitudesProducto() {
   let n = 0;
   for (const s of viejas) {
     try {
-      await liberarStock(s.id, "RECHAZADA");
+      const result = await liberarStock(s.id, "RECHAZADA");
+      await mailSolicitudProductoRechazada({
+        id: result.id,
+        nombreCompleto: result.nombreCompleto,
+        email: result.email,
+      });
       n++;
     } catch (e) {
       console.error("No se pudo expirar SOL-" + s.id, e);

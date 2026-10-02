@@ -175,3 +175,29 @@ export async function mailSolicitudProductoRecibida(p: {
     ),
   );
 }
+
+export async function mailSolicitudMembresiaRechazada(p: { nombreCompleto: string; email: string; nombrePlan: string }) {
+  await sendMail(
+    p.email,
+    `Solicitud de membresía rechazada — ${p.nombrePlan}`,
+    layout(
+      "Hubo un problema con tu solicitud",
+      `<p>Hola <b>${p.nombreCompleto}</b>,</p>
+      <p>Lamentamos informarte que tu solicitud para el plan <b>${p.nombrePlan}</b> no pudo ser procesada o el pago no pudo ser verificado.</p>
+      <p>Si crees que esto es un error o necesitas ayuda, por favor contáctanos o acércate a recepción.</p>`,
+    ),
+  );
+}
+
+export async function mailSolicitudProductoRechazada(p: { id: number; nombreCompleto: string; email: string }) {
+  await sendMail(
+    p.email,
+    `Pedido rechazado — SOL-${p.id}`,
+    layout(
+      "Hubo un problema con tu pedido",
+      `<p>Hola <b>${p.nombreCompleto}</b>,</p>
+      <p>Lamentamos informarte que tu pedido <b>SOL-${p.id}</b> ha sido cancelado porque no pudimos verificar el pago o hubo un problema con la solicitud.</p>
+      <p>Si crees que esto es un error o necesitas ayuda, por favor contáctanos o acércate a recepción.</p>`,
+    ),
+  );
+}
