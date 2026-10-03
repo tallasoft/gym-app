@@ -5,6 +5,7 @@ import { plain } from "@/lib/serialize";
 import { runWithEmpresa } from "@/lib/tenant";
 import { PRODUCTO_MEMBRESIA } from "@/lib/constants";
 import { empresaPorSlug } from "@/server/publico";
+import { mantenerEmpresa } from "@/server/mantenimiento";
 import { CatalogoView } from "../catalogo-view";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +22,8 @@ export async function generateMetadata({ params }: PageProps<"/catalogo/[empresa
 export default async function CatalogoEmpresaPage({ params }: PageProps<"/catalogo/[empresa]">) {
   const empresa = await empresaPorSlug((await params).empresa);
   if (!empresa) notFound();
+  // Libera el stock de pedidos vencidos antes de mostrar el catálogo (máx. cada 10 min)
+  await mantenerEmpresa(empresa.id);
 
   const [config, sliders, productos, planes] = await runWithEmpresa(empresa.id, () =>
     Promise.all([
