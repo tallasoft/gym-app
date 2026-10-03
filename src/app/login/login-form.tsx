@@ -7,11 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 
-/** Usuario y contraseña; el gimnasio solo se pide si el mismo usuario existe en varios. */
-export function LoginForm({ next }: { next?: string }) {
+/** Usuario con el código del gimnasio (usuario@gimnasio) y contraseña. */
+export function LoginForm({ next, gimnasio }: { next?: string; gimnasio?: string }) {
   const [state, action, pending] = useActionState(login, undefined);
   const [show, setShow] = useState(false);
-  const gimnasios = state?.gimnasios;
 
   return (
     <form action={action} className="mt-8 grid gap-4">
@@ -22,34 +21,15 @@ export function LoginForm({ next }: { next?: string }) {
           {state.error}
         </div>
       )}
-      {gimnasios && (
-        <Field label="Gimnasio" htmlFor="empresa">
-          <select
-            id="empresa"
-            name="empresa"
-            required
-            defaultValue=""
-            className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-          >
-            <option value="" disabled>
-              Elige tu gimnasio…
-            </option>
-            {gimnasios.map((g) => (
-              <option key={g.slug} value={g.slug}>
-                {g.nombre}
-              </option>
-            ))}
-          </select>
-        </Field>
-      )}
-      <Field label="Usuario" htmlFor="username">
+      <Field label="Usuario" htmlFor="usuario" hint={`Tu usuario y el código de tu gimnasio: usuario@${gimnasio ?? "gimnasio"}`}>
         <Input
-          id="username"
-          name="username"
+          id="usuario"
+          name="usuario"
           autoComplete="username"
           autoCapitalize="none"
           spellCheck={false}
-          defaultValue={state?.username}
+          placeholder={`admin@${gimnasio ?? "mi-gimnasio"}`}
+          defaultValue={state?.usuario}
           autoFocus
           required
           className="h-10"

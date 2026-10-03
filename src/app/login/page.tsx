@@ -20,6 +20,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const recordado = (await cookies()).get(EMPRESA_COOKIE)?.value;
   const slug = (typeof empresaParam === "string" ? empresaParam : recordado)?.toLowerCase();
   const select = {
+    slug: true,
     nombre: true,
     logoUrl: true,
     apariencia: { select: { colorPrimario: true, tipografia: true } },
@@ -98,7 +99,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           {avisoAcceso && (
             <p className="mt-4 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">{avisoAcceso}</p>
           )}
-          <LoginForm next={typeof next === "string" ? next : undefined} />
+          <LoginForm next={typeof next === "string" ? next : undefined} gimnasio={empresa?.slug} />
         </div>
       </main>
     </div>

@@ -317,17 +317,9 @@ async function planId(codigo: string | undefined) {
   }
 }
 
-/** Los usuarios son únicos en toda la plataforma: el login solo pide usuario y contraseña. */
-async function verificarUsernameLibre(username: string) {
-  if (await prismaBase.usuario.findFirst({ where: { username }, select: { id: true } })) {
-    fail(`El usuario "${username}" ya está en uso en la plataforma. Elige otro, por ejemplo admin.<gimnasio>.`);
-  }
-}
-
 export async function crearEmpresa(input: unknown, usuario: string) {
   const d = crearEmpresaSchema.parse(input);
   if (await prismaBase.empresa.findUnique({ where: { slug: d.slug } })) fail(`El código "${d.slug}" ya está en uso.`);
-  await verificarUsernameLibre(d.admin.username);
   await sincronizarPermisos(prismaBase);
   await sincronizarPlanes(prismaBase);
   const plan = await planId(d.plan);
@@ -432,7 +424,9 @@ export async function actualizarEmpresa(id: number, input: unknown, usuario: str
 export async function crearUsuarioAdmin(empresaId: number, input: unknown, usuario: string) {
   const d = usuarioPlataformaSchema.parse(input);
   if (!(await prismaBase.empresa.findUnique({ where: { id: empresaId } }))) fail("Empresa no encontrada.");
-  await verificarUsernameLibre(d.username);
+  // Único dentro del gimnasio (se ingresa como usuario@gimnasio)
+  const existe = await prismaBase.usuario.findUnique({ where: { empresaId_username: { empresaId, username: d.username } } });
+  if (existe) fail("Ya existe un usuario con ese nombre en esta empresa.");
   await verificarLimite("usuarios", { empresaId });
   await inicializarEmpresa(prismaBase, empresaId, usuario); // garantiza que exista el rol ADMINISTRADOR
   return crearAdministrador(prismaBase, empresaId, { ...d, creadoPor: usuario });

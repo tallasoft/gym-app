@@ -190,9 +190,9 @@ las tablas de negocio (socios, planes, ventas, caja, productos, usuarios, roles�
   `prismaBase` (sin filtro) se usa solo para login, crons y la API de plataforma.
 - **Únicos por empresa:** usuario, DNI/RUC de socio, nombre de plan, categoría, rol y numeración de
   boletas/facturas (B001/F001 independientes por empresa). Cada empresa tiene su propia caja.
-- **Login:** solo usuario y contraseña; el gimnasio se deduce del usuario. Los nombres de usuario son **únicos
-  en toda la plataforma** (se valida al crearlos). Si por datos antiguos el mismo usuario y contraseña existen en
-  varios gimnasios, se muestra un selector. `/login?empresa=<código>` solo aplica el logo y colores del gimnasio.
+- **Login:** `usuario@gimnasio` (ej. `admin@the-jungle`) y contraseña. El usuario es único dentro de su
+  gimnasio, así que cada uno puede tener su propio `admin`; el código del gimnasio es su `slug`.
+  `/login?empresa=<código>` muestra el logo y los colores de ese gimnasio.
 - **Apariencia:** cada empresa puede tener color principal y tipografía propios (`empresa_apariencia`,
   configurables desde el panel); se aplican a su panel, login y catálogo.
 - **Catálogo público:** `/catalogo/<código>`; `/catalogo` lista los gimnasios (o redirige si hay uno).
