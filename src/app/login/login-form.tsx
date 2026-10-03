@@ -7,18 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 
-export function LoginForm({
-  next,
-  empresaInicial,
-  empresaFija,
-}: {
-  next?: string;
-  empresaInicial: string;
-  /** Hay un solo gimnasio: no se muestra el campo */
-  empresaFija: boolean;
-}) {
+/** Usuario y contraseña; el gimnasio solo se pide si el mismo usuario existe en varios. */
+export function LoginForm({ next }: { next?: string }) {
   const [state, action, pending] = useActionState(login, undefined);
   const [show, setShow] = useState(false);
+  const gimnasios = state?.gimnasios;
 
   return (
     <form action={action} className="mt-8 grid gap-4">
@@ -29,25 +22,38 @@ export function LoginForm({
           {state.error}
         </div>
       )}
-      {empresaFija ? (
-        <input type="hidden" name="empresa" value={empresaInicial} />
-      ) : (
-        <Field label="Gimnasio" htmlFor="empresa" hint="Código de tu gimnasio, por ejemplo: the-jungle">
-          <Input
+      {gimnasios && (
+        <Field label="Gimnasio" htmlFor="empresa">
+          <select
             id="empresa"
             name="empresa"
-            defaultValue={empresaInicial}
-            autoComplete="organization"
-            autoCapitalize="none"
-            spellCheck={false}
-            autoFocus={!empresaInicial}
             required
-            className="h-10"
-          />
+            defaultValue=""
+            className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+          >
+            <option value="" disabled>
+              Elige tu gimnasio…
+            </option>
+            {gimnasios.map((g) => (
+              <option key={g.slug} value={g.slug}>
+                {g.nombre}
+              </option>
+            ))}
+          </select>
         </Field>
       )}
       <Field label="Usuario" htmlFor="username">
-        <Input id="username" name="username" autoComplete="username" autoFocus={!!empresaInicial || empresaFija} required className="h-10" />
+        <Input
+          id="username"
+          name="username"
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          defaultValue={state?.username}
+          autoFocus
+          required
+          className="h-10"
+        />
       </Field>
       <Field label="Contraseña" htmlFor="password">
         <div className="relative">

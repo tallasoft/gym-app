@@ -3,7 +3,7 @@
 import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
+import { prisma, prismaBase } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { fail, run } from "@/lib/action";
 import { nowLocal } from "@/lib/dates";
@@ -57,8 +57,9 @@ export async function crearUsuario(input: z.input<typeof crearSchema>) {
     if (!activo) fail("El rol seleccionado está inactivo.");
     if (esAdmin && !d.pin) fail("Los administradores deben tener un PIN de 4 a 6 dígitos.");
 
-    const existe = await prisma.usuario.findFirst({ where: { username: d.username }, select: { id: true } });
-    if (existe) fail("Ya existe un usuario con ese nombre.");
+    // Único en toda la plataforma: el login solo pide usuario y contraseña
+    const existe = await prismaBase.usuario.findFirst({ where: { username: d.username }, select: { id: true } });
+    if (existe) fail("Ese nombre de usuario ya está en uso. Elige otro: el usuario identifica a la persona al iniciar sesión.");
     await verificarLimite("usuarios");
 
     const u = await prisma.usuario.create({
@@ -111,8 +112,8 @@ export async function editarUsuario(id: number, input: z.input<typeof editarSche
     if (d.activo && !actual.activo) await verificarLimite("usuarios");
 
     if (d.username !== actual.username) {
-      const dup = await prisma.usuario.findFirst({ where: { username: d.username }, select: { id: true } });
-      if (dup && dup.id !== id) fail("Ya existe un usuario con ese nombre.");
+      const dup = await prismaBase.usuario.findFirst({ where: { username: d.username }, select: { id: true } });
+      if (dup && dup.id !== id) fail("Ese nombre de usuario ya está en uso. Elige otro: el usuario identifica a la persona al iniciar sesión.");
     }
 
     let pinAdmin: string | null | undefined = undefined;

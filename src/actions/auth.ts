@@ -13,45 +13,68 @@ import { fail } from "@/lib/action";
 import { passwordSchema } from "@/lib/validation";
 import { motivoSuspension } from "@/server/empresa";
 
-export type LoginState = { error?: string } | undefined;
+export type LoginState =
+  | {
+      error?: string;
+      /** El usuario y la contraseña coinciden en varios gimnasios: hay que elegir uno */
+      gimnasios?: { slug: string; nombre: string }[];
+      username?: string;
+    }
+  | undefined;
 
 const loginSchema = z.object({
-  empresa: z.string().trim().toLowerCase().min(1, "Ingresa el código de tu gimnasio"),
   username: z.string().trim().min(1, "Ingresa tu usuario"),
   password: z.string().min(1, "Ingresa tu contraseña"),
+  /** Solo cuando el mismo usuario existe en varios gimnasios (selector) */
+  empresa: z.string().trim().toLowerCase().optional(),
   next: z.string().optional(),
 });
 
+const ERROR_CREDENCIALES = "Usuario o contraseña incorrectos.";
+
+/**
+ * Login del personal con usuario y contraseña (sin código de gimnasio): el gimnasio se
+ * deduce del usuario. Los nombres de usuario nuevos son únicos en toda la plataforma; si por
+ * datos antiguos el mismo usuario y contraseña existen en varios gimnasios, se pide elegir.
+ */
 export async function login(_: LoginState, formData: FormData): Promise<LoginState> {
   const parsed = loginSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
-  const { empresa: slug, username, password, next } = parsed.data;
+  const { username, password, empresa: slug, next } = parsed.data;
 
   const ip = clientIp(await headers());
-  if (!rateLimit(`login:${ip}:${slug}:${username.toLowerCase()}`)) {
+  if (!rateLimit(`login:${ip}:${username.toLowerCase()}`)) {
     return { error: "Demasiados intentos. Espera un minuto e intenta nuevamente." };
   }
 
-  const empresa = await prismaBase.empresa.findUnique({ where: { slug }, select: { id: true, activo: true } });
-  if (empresa && !empresa.activo) {
-    const motivo = await motivoSuspension(empresa.id);
+  const candidatos = await prismaBase.usuario.findMany({
+    where: { username, activo: true, ...(slug ? { empresa: { slug } } : {}) },
+    include: { rol: true, empresa: { select: { id: true, slug: true, nombre: true, activo: true } } },
+    take: 20,
+  });
+  const coinciden = [];
+  for (const u of candidatos) if (await bcrypt.compare(password, u.password)) coinciden.push(u);
+  if (coinciden.length === 0) return { error: ERROR_CREDENCIALES };
+
+  const activos = coinciden.filter((u) => u.empresa.activo);
+  if (activos.length === 0) {
+    const motivo = await motivoSuspension(coinciden[0].empresa.id);
     return { error: `El acceso de este gimnasio está suspendido${motivo ? `: ${motivo}` : ""}.` };
   }
-  const user = empresa
-    ? await prismaBase.usuario.findUnique({
-        where: { empresaId_username: { empresaId: empresa.id, username } },
-        include: { rol: true },
-      })
-    : null;
-  const valid = user && user.activo && (await bcrypt.compare(password, user.password));
-  // Mismo mensaje para gimnasio, usuario o contraseña incorrectos (no revela cuál falló)
-  if (!empresa || !user || !valid) return { error: "Gimnasio, usuario o contraseña incorrectos." };
+  if (activos.length > 1) {
+    return {
+      username,
+      gimnasios: activos.map((u) => ({ slug: u.empresa.slug, nombre: u.empresa.nombre })),
+      error: "Tu usuario existe en varios gimnasios. Elige a cuál quieres ingresar.",
+    };
+  }
 
+  const user = activos[0];
   const token = await signSession({
     sub: String(user.id),
     username: user.username,
     rol: user.rol.nombre,
-    empresaId: empresa.id,
+    empresaId: user.empresa.id,
     tipo: "usuario",
   });
   const store = await cookies();
@@ -62,8 +85,8 @@ export async function login(_: LoginState, formData: FormData): Promise<LoginSta
     path: "/",
     maxAge: sessionHours() * 3600,
   });
-  // Recuerda el gimnasio para el próximo inicio de sesión (no es sensible)
-  store.set(EMPRESA_COOKIE, slug, { sameSite: "lax", path: "/", maxAge: 365 * 24 * 3600 });
+  // Recuerda el gimnasio para mostrar su logo y colores en el próximo inicio de sesión (no es sensible)
+  store.set(EMPRESA_COOKIE, user.empresa.slug, { sameSite: "lax", path: "/", maxAge: 365 * 24 * 3600 });
 
   const destino = next && next.startsWith("/") && !next.startsWith("//") ? next : user.rol.nombre === "RECEPCIONISTA" ? "/asistencia" : "/";
   redirect(destino);

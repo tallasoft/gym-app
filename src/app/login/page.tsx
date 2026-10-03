@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { Building2, Dumbbell, ShieldCheck, Users, Wallet } from "lucide-react";
+import { Dumbbell, ShieldCheck, Users, Wallet } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import { prismaBase } from "@/lib/prisma";
 import { EMPRESA_COOKIE } from "@/lib/session";
+import { TemaEmpresa } from "@/components/app/tema-empresa";
 import { LoginForm } from "./login-form";
+import { LogoEmpresa } from "./logo-empresa";
 
 export const metadata: Metadata = { title: "Iniciar sesión" };
 
@@ -14,23 +16,26 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const { next, empresa: empresaParam, error } = await searchParams;
   const avisoAcceso = error === "acceso" ? "El enlace de acceso desde el panel expiró o ya fue usado. Genera uno nuevo." : null;
 
-  // Gimnasio a prellenar: ?empresa=slug > último usado > único gimnasio activo
+  // Marca a mostrar (solo visual, el login no la necesita): ?empresa=slug > último gimnasio usado > único activo
   const recordado = (await cookies()).get(EMPRESA_COOKIE)?.value;
-  const slugInicial = (typeof empresaParam === "string" ? empresaParam : recordado)?.toLowerCase();
-  const activas = await prismaBase.empresa.findMany({
-    where: { activo: true },
-    select: { slug: true, nombre: true, logoUrl: true },
-    take: 2,
-    orderBy: { id: "asc" },
-  });
-  const unica = activas.length === 1 ? activas[0] : null;
+  const slug = (typeof empresaParam === "string" ? empresaParam : recordado)?.toLowerCase();
+  const select = {
+    nombre: true,
+    logoUrl: true,
+    apariencia: { select: { colorPrimario: true, tipografia: true } },
+    configuracion: { select: { logoUrl: true } },
+  } as const;
+  const activas = slug
+    ? []
+    : await prismaBase.empresa.findMany({ where: { activo: true }, select, take: 2, orderBy: { id: "asc" } });
   const empresa =
-    (slugInicial
-      ? await prismaBase.empresa.findFirst({ where: { slug: slugInicial, activo: true }, select: { slug: true, nombre: true, logoUrl: true } })
-      : null) ?? unica;
+    (slug ? await prismaBase.empresa.findFirst({ where: { slug, activo: true }, select }) : null) ??
+    (activas.length === 1 ? activas[0] : null);
+  const logo = empresa ? (empresa.logoUrl ?? empresa.configuracion?.logoUrl ?? null) : null;
 
   return (
     <div className="grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
+      <TemaEmpresa apariencia={empresa?.apariencia} />
       <aside className="relative hidden overflow-hidden bg-sidebar p-12 text-sidebar-foreground lg:flex lg:flex-col lg:justify-between">
         <div
           className="pointer-events-none absolute inset-0 opacity-[0.07]"
@@ -76,12 +81,11 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       <main className="flex items-center justify-center p-6 sm:p-12">
         <div className="w-full max-w-sm">
           <div className="mb-8 flex items-center gap-3">
-            {empresa?.logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={empresa.logoUrl} alt="" className="size-11 rounded-lg border bg-white object-contain" />
+            {empresa ? (
+              <LogoEmpresa src={logo} />
             ) : (
               <div className="flex size-11 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                {empresa ? <Building2 className="size-5" /> : <Dumbbell className="size-5" />}
+                <Dumbbell className="size-5" />
               </div>
             )}
             <div>
@@ -94,11 +98,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           {avisoAcceso && (
             <p className="mt-4 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">{avisoAcceso}</p>
           )}
-          <LoginForm
-            next={typeof next === "string" ? next : undefined}
-            empresaInicial={empresa?.slug ?? slugInicial ?? ""}
-            empresaFija={!!unica && !slugInicial}
-          />
+          <LoginForm next={typeof next === "string" ? next : undefined} />
         </div>
       </main>
     </div>

@@ -20,6 +20,7 @@ import {
 } from "@/server/provision";
 import { verificarLimite } from "@/server/limites";
 import { reubicarEnEmpresa } from "@/server/storage";
+import { CLAVES_TIPOGRAFIA, COLOR_HEX_RE } from "@/lib/tipografias";
 
 // ───────────────────────────── Validación ─────────────────────────────
 
@@ -80,6 +81,9 @@ export const actualizarEmpresaSchema = z
     facturacionRuc: z.string().trim().regex(/^(10|20)\d{9}$/, "RUC emisor inválido").nullish().or(z.literal("").transform(() => null)),
     facturacionApiKey: credencial(255),
     consultaApiToken: credencial(4000),
+    /** Apariencia (empresa_apariencia): null = tema por defecto */
+    colorPrimario: z.string().trim().regex(COLOR_HEX_RE, "Color inválido (formato #RRGGBB)").nullish().or(z.literal("").transform(() => null)),
+    tipografia: z.enum(CLAVES_TIPOGRAFIA, { message: "Tipografía no disponible" }).nullish().or(z.literal("").transform(() => null)),
   })
   .partial();
 
@@ -233,8 +237,13 @@ export async function resumenPlataforma() {
   };
 }
 
+/**
+ * URL pública de Gym Manager: APP_URL; en Vercel, si falta, el dominio de producción del proyecto
+ * (variable de sistema VERCEL_PROJECT_PRODUCTION_URL); en desarrollo, localhost.
+ */
 function urlApp(ruta: string) {
-  const base = (process.env.APP_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+  const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL;
+  const base = (process.env.APP_URL || (vercel ? `https://${vercel}` : "http://localhost:3000")).replace(/\/+$/, "");
   return `${base}${ruta}`;
 }
 
@@ -244,6 +253,7 @@ export async function detalleEmpresa(id: number) {
     include: {
       plan: { select: { codigo: true, nombre: true, maxSocios: true, maxUsuarios: true } },
       integraciones: true,
+      apariencia: { select: { colorPrimario: true, tipografia: true } },
       historialEstado: { orderBy: { fecha: "desc" }, take: 20, select: { id: true, activo: true, motivo: true, usuario: true, fecha: true } },
     },
   });
@@ -256,7 +266,7 @@ export async function detalleEmpresa(id: number) {
       select: { id: true, username: true, activo: true, pinAdmin: true, fechaCreacion: true, rol: { select: { nombre: true } } },
     }),
   ]);
-  const { plan, integraciones, historialEstado, ...datos } = e;
+  const { plan, integraciones, apariencia, historialEstado, ...datos } = e;
   const ultimaSuspension = historialEstado.find((h) => !h.activo);
   return {
     ...datos,
@@ -269,6 +279,7 @@ export async function detalleEmpresa(id: number) {
     facturacionRuc: integraciones?.facturacionRuc ?? null,
     facturacionApiKeyConfigurada: !!integraciones?.facturacionApiKey,
     consultaApiTokenConfigurado: !!integraciones?.consultaApiToken,
+    apariencia: { colorPrimario: apariencia?.colorPrimario ?? null, tipografia: apariencia?.tipografia ?? null },
     historialEstado,
     metricas: m.get(id)!,
     usuarios: usuarios.map((u) => ({
@@ -294,9 +305,17 @@ async function planId(codigo: string | undefined) {
   }
 }
 
+/** Los usuarios son únicos en toda la plataforma: el login solo pide usuario y contraseña. */
+async function verificarUsernameLibre(username: string) {
+  if (await prismaBase.usuario.findFirst({ where: { username }, select: { id: true } })) {
+    fail(`El usuario "${username}" ya está en uso en la plataforma. Elige otro, por ejemplo admin.<gimnasio>.`);
+  }
+}
+
 export async function crearEmpresa(input: unknown, usuario: string) {
   const d = crearEmpresaSchema.parse(input);
   if (await prismaBase.empresa.findUnique({ where: { slug: d.slug } })) fail(`El código "${d.slug}" ya está en uso.`);
+  await verificarUsernameLibre(d.admin.username);
   await sincronizarPermisos(prismaBase);
   await sincronizarPlanes(prismaBase);
   const plan = await planId(d.plan);
@@ -333,7 +352,7 @@ export async function actualizarEmpresa(id: number, input: unknown, usuario: str
   const actual = await prismaBase.empresa.findUnique({ where: { id }, select: { id: true, activo: true } });
   if (!actual) fail("Empresa no encontrada.");
 
-  const { plan, mailFromName, facturacionRuc, facturacionApiKey, consultaApiToken, motivoSuspension, activo, ...datos } = d;
+  const { plan, mailFromName, facturacionRuc, facturacionApiKey, consultaApiToken, motivoSuspension, activo, colorPrimario, tipografia, ...datos } = d;
   const ahora = nowLocal();
   const cambiaEstado = activo !== undefined && activo !== actual.activo;
   if (cambiaEstado && activo === false && !motivoSuspension) fail("Indica el motivo de la suspensión.");
@@ -364,6 +383,14 @@ export async function actualizarEmpresa(id: number, input: unknown, usuario: str
         fechaModificacion: ahora,
       },
     });
+    if (colorPrimario !== undefined || tipografia !== undefined) {
+      const apariencia = {
+        ...(colorPrimario !== undefined ? { colorPrimario: colorPrimario?.toLowerCase() ?? null } : {}),
+        ...(tipografia !== undefined ? { tipografia } : {}),
+        fechaModificacion: ahora,
+      };
+      await tx.empresaApariencia.upsert({ where: { empresaId: id }, update: apariencia, create: { empresaId: id, ...apariencia } });
+    }
     if (Object.keys(integraciones).length) {
       await tx.empresaIntegraciones.upsert({
         where: { empresaId: id },
@@ -389,8 +416,7 @@ export async function actualizarEmpresa(id: number, input: unknown, usuario: str
 export async function crearUsuarioAdmin(empresaId: number, input: unknown, usuario: string) {
   const d = usuarioPlataformaSchema.parse(input);
   if (!(await prismaBase.empresa.findUnique({ where: { id: empresaId } }))) fail("Empresa no encontrada.");
-  const existe = await prismaBase.usuario.findUnique({ where: { empresaId_username: { empresaId, username: d.username } } });
-  if (existe) fail("Ya existe un usuario con ese nombre en esta empresa.");
+  await verificarUsernameLibre(d.username);
   await verificarLimite("usuarios", { empresaId });
   await inicializarEmpresa(prismaBase, empresaId, usuario); // garantiza que exista el rol ADMINISTRADOR
   return crearAdministrador(prismaBase, empresaId, { ...d, creadoPor: usuario });

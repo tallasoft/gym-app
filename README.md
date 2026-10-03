@@ -190,8 +190,11 @@ las tablas de negocio (socios, planes, ventas, caja, productos, usuarios, roles�
   `prismaBase` (sin filtro) se usa solo para login, crons y la API de plataforma.
 - **Únicos por empresa:** usuario, DNI/RUC de socio, nombre de plan, categoría, rol y numeración de
   boletas/facturas (B001/F001 independientes por empresa). Cada empresa tiene su propia caja.
-- **Login:** pide el *código* del gimnasio (`the-jungle`), que se recuerda en el navegador. Con
-  `/login?empresa=<código>` se prellena; si solo hay un gimnasio activo el campo no se muestra.
+- **Login:** solo usuario y contraseña; el gimnasio se deduce del usuario. Los nombres de usuario son **únicos
+  en toda la plataforma** (se valida al crearlos). Si por datos antiguos el mismo usuario y contraseña existen en
+  varios gimnasios, se muestra un selector. `/login?empresa=<código>` solo aplica el logo y colores del gimnasio.
+- **Apariencia:** cada empresa puede tener color principal y tipografía propios (`empresa_apariencia`,
+  configurables desde el panel); se aplican a su panel, login y catálogo.
 - **Catálogo público:** `/catalogo/<código>`; `/catalogo` lista los gimnasios (o redirige si hay uno).
   Las rutas `/api/public/*` reciben `?empresa=<código>`.
 - **Configuración por empresa:** nombre, razón social, RUC y dirección (tickets), logo, plan, credenciales
@@ -209,6 +212,7 @@ Desde esta versión el esquema se versiona con `prisma/migrations`:
 | `0_init` | Esquema base (el que ya tenía la BD creada con `db push`) |
 | `1_multiempresa` | Crea `empresas`, inserta la empresa 1 (*The Jungle*), añade `empresa_id` a todas las tablas asignando los datos existentes a la empresa 1, y convierte los únicos globales en únicos por empresa |
 | `2_empresa_normalizada` | Saca de `empresas` el plan (`planes_plataforma`), las credenciales (`empresa_integraciones`) y el motivo de suspensión (`empresa_estado_historial`) |
+| `3_empresa_apariencia` | Tabla `empresa_apariencia` (color principal y tipografía por empresa) |
 
 La CLI de Prisma y el seed leen `.env.local` antes que `.env` (igual que `next dev`), así que actúan sobre la BD
 de desarrollo. Si el código se actualiza y la BD no, verás `P2022 ColumnNotFound`: aplica las migraciones pendientes.
@@ -240,9 +244,10 @@ credenciales SUNAT, gestionar sus administradores, suspender/reactivar, ver mét
   | --- | --- |
   | `GET resumen` | Totales, ingresos de 30 días y métricas por empresa |
   | `GET / POST empresas` | Listar / crear empresa (roles, categorías, catálogo y administrador inicial) |
-  | `GET / PATCH empresas/:id` | Detalle / actualizar datos, plan, credenciales o suspender |
+  | `GET / PATCH empresas/:id` | Detalle / actualizar datos, logo, apariencia (`colorPrimario`, `tipografia`), plan, credenciales o suspender |
   | `POST empresas/:id/usuarios` · `PATCH empresas/:id/usuarios/:uid` | Administradores: crear, restablecer contraseña/PIN, activar |
   | `POST empresas/:id/acceso` | Enlace de acceso directo de un solo uso (60 s) |
+  | `GET empresas/:id/socios` · `GET empresas/:id/productos` | Socios (con membresía vigente) y productos, solo lectura (`?q=&estado=&page=`) |
   | `GET / POST planes` · `PATCH planes/:id` | Catálogo de planes de la plataforma: precio mensual y límites de socios/usuarios activos (null = ilimitado) |
   | `POST upload` | Subir logos |
 
@@ -250,13 +255,15 @@ credenciales SUNAT, gestionar sus administradores, suspender/reactivar, ver mét
   verifica `maxSocios` / `maxUsuarios` del plan de la empresa; si se alcanza, la operación se rechaza con un
   mensaje claro. Bajar un límite no borra datos: solo impide agregar más.
 - **Estructura:** `empresas` (identidad) → `planes_plataforma` (N:1), `empresa_integraciones` (1:1, credenciales)
-  y `empresa_estado_historial` (1:N, auditoría de altas, suspensiones y reactivaciones).
+  `empresa_apariencia` (1:1, color y tipografía) y `empresa_estado_historial` (1:N, auditoría de altas,
+  suspensiones y reactivaciones).
 
 - **Acceso directo (SSO):** el panel pide un enlace a `empresas/:id/acceso` y lo abre; `/api/auth/plataforma`
   valida el token (firmado, 60 s, un solo uso) y abre una **sesión de soporte** de 2 h con todos los permisos.
   La app muestra un aviso y todo lo que se haga queda registrado como `plataforma:<correo>`.
 - Configuración: `PLATFORM_API_KEY` aquí debe ser igual a `GYM_PLATFORM_API_KEY` en el panel, y `APP_URL` debe
-  ser la URL pública de esta app.
+  ser la URL pública de esta app (en Vercel, si falta, se usa el dominio de producción del proyecto). En el panel,
+  `GYM_APP_URL` y `NEXT_PUBLIC_GYM_APP_URL` deben apuntar a esa misma URL (logos y enlaces).
 
 ## Tareas programadas (cron)
 

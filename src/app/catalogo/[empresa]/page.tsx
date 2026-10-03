@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { prisma } from "@/lib/prisma";
+import { prisma, prismaBase } from "@/lib/prisma";
 import { plain } from "@/lib/serialize";
 import { runWithEmpresa } from "@/lib/tenant";
 import { PRODUCTO_MEMBRESIA } from "@/lib/constants";
 import { empresaPorSlug } from "@/server/publico";
 import { mantenerEmpresa } from "@/server/mantenimiento";
 import { CatalogoView } from "../catalogo-view";
+import { TemaEmpresa } from "@/components/app/tema-empresa";
 
 export const dynamic = "force-dynamic";
 
@@ -73,29 +74,33 @@ export default async function CatalogoEmpresaPage({ params }: PageProps<"/catalo
     ]),
   );
 
+  const apariencia = await prismaBase.empresaApariencia.findUnique({ where: { empresaId: empresa.id } });
   return (
-    <CatalogoView
-      empresa={{ slug: empresa.slug, nombre: empresa.nombre, direccion: empresa.direccion, telefono: empresa.telefono }}
-      pago={{
-        logoUrl: config?.logoUrl ?? empresa.logoUrl ?? null,
-        yapeNumber: config?.yapeNumber ?? null,
-        yapeTitular: config?.yapeTitular ?? config?.yapeNombre ?? null,
-        numeroCuenta: config?.numeroCuenta ?? null,
-        cuentaTitular: config?.cuentaTitular ?? null,
-        cciNumber: config?.cciNumber ?? null,
-      }}
-      sliders={sliders}
-      productos={plain(productos).map((p) => ({
-        id: p.id,
-        nombre: p.nombre,
-        descripcion: p.descripcion,
-        imagenUrl: p.imagenUrl,
-        precio: p.precio,
-        // No se expone el stock real: solo lo necesario para limitar cantidades (máx. 20 por ítem).
-        stock: Math.min(p.stock, 20),
-        categoria: p.categoria?.nombre ?? null,
-      }))}
-      planes={plain(planes)}
-    />
+    <>
+      <TemaEmpresa apariencia={apariencia} />
+      <CatalogoView
+        empresa={{ slug: empresa.slug, nombre: empresa.nombre, direccion: empresa.direccion, telefono: empresa.telefono }}
+        pago={{
+          logoUrl: config?.logoUrl ?? empresa.logoUrl ?? null,
+          yapeNumber: config?.yapeNumber ?? null,
+          yapeTitular: config?.yapeTitular ?? config?.yapeNombre ?? null,
+          numeroCuenta: config?.numeroCuenta ?? null,
+          cuentaTitular: config?.cuentaTitular ?? null,
+          cciNumber: config?.cciNumber ?? null,
+        }}
+        sliders={sliders}
+        productos={plain(productos).map((p) => ({
+          id: p.id,
+          nombre: p.nombre,
+          descripcion: p.descripcion,
+          imagenUrl: p.imagenUrl,
+          precio: p.precio,
+          // No se expone el stock real: solo lo necesario para limitar cantidades (máx. 20 por ítem).
+          stock: Math.min(p.stock, 20),
+          categoria: p.categoria?.nombre ?? null,
+        }))}
+        planes={plain(planes)}
+      />
+    </>
   );
 }

@@ -33,6 +33,7 @@ model Empresa {
 
   plan           PlanPlataforma          @relation(fields: [planId], references: [id])
   integraciones  EmpresaIntegraciones?
+  apariencia     EmpresaApariencia?
   historialEstado EmpresaEstadoHistorial[]
 
   // Relaciones inversas (no son columnas: cada modelo es su propia tabla con empresa_id → empresas.id)
@@ -77,6 +78,21 @@ model PlanPlataforma {
   empresas Empresa[]
 
   @@map("planes_plataforma")
+}
+
+/// Marca visual de la empresa (1:1): color principal y tipografía de su panel, login y catálogo.
+/// Vacío = tema por defecto de Gym Manager. Se configura desde el panel central.
+model EmpresaApariencia {
+  empresaId         Int       @id @map("empresa_id")
+  /// Hex #RRGGBB
+  colorPrimario     String?   @map("color_primario") @db.VarChar(7)
+  /// Clave de src/lib/tipografias.ts (inter, poppins, montserrat…)
+  tipografia        String?   @db.VarChar(40)
+  fechaModificacion DateTime? @map("fecha_modificacion") @db.Timestamp(6)
+
+  empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+
+  @@map("empresa_apariencia")
 }
 
 /// Credenciales de integraciones externas de la empresa (1:1). Si un campo está vacío
