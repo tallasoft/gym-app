@@ -9,6 +9,8 @@ import { fail, run } from "@/lib/action";
 import { nowLocal } from "@/lib/dates";
 import { passwordSchema, pinSchema } from "@/lib/validation";
 import { PERMISOS, ROL_ADMIN, type Permission } from "@/lib/permissions";
+import { empresaActual } from "@/lib/tenant";
+import { verificarLimite } from "@/server/limites";
 
 const PATH = "/personal";
 
@@ -55,11 +57,12 @@ export async function crearUsuario(input: z.input<typeof crearSchema>) {
     if (!activo) fail("El rol seleccionado está inactivo.");
     if (esAdmin && !d.pin) fail("Los administradores deben tener un PIN de 4 a 6 dígitos.");
 
-    const existe = await prisma.usuario.findUnique({ where: { username: d.username }, select: { id: true } });
+    const existe = await prisma.usuario.findFirst({ where: { username: d.username }, select: { id: true } });
     if (existe) fail("Ya existe un usuario con ese nombre.");
+    await verificarLimite("usuarios");
 
     const u = await prisma.usuario.create({
-      data: {
+      data: { empresaId: await empresaActual(),
         username: d.username,
         password: await bcrypt.hash(d.password, 10),
         rolId: d.rolId,
@@ -104,9 +107,11 @@ export async function editarUsuario(id: number, input: z.input<typeof editarSche
     }
     // Si deja de ser un administrador activo, verificar que quede otro.
     if (eraAdmin && actual.activo && (!nuevoEsAdmin || !d.activo)) await asegurarOtroAdminActivo(id);
+    // Reactivar cuenta para el límite de usuarios del plan
+    if (d.activo && !actual.activo) await verificarLimite("usuarios");
 
     if (d.username !== actual.username) {
-      const dup = await prisma.usuario.findUnique({ where: { username: d.username }, select: { id: true } });
+      const dup = await prisma.usuario.findFirst({ where: { username: d.username }, select: { id: true } });
       if (dup && dup.id !== id) fail("Ya existe un usuario con ese nombre.");
     }
 
@@ -165,6 +170,8 @@ export async function setUsuarioActivo(id: number, activo: boolean) {
     if (!activo) {
       if (id === me.id) fail("No puedes desactivar tu propio usuario.");
       if (u.rol.nombre === ROL_ADMIN && u.activo) await asegurarOtroAdminActivo(id);
+    } else if (!u.activo) {
+      await verificarLimite("usuarios");
     }
     await prisma.usuario.update({
       where: { id },
@@ -226,9 +233,9 @@ export async function crearRol(input: z.input<typeof rolSchema>) {
   return run(async () => {
     await requireUser("personal:editar");
     const d = rolSchema.parse(input);
-    const existe = await prisma.rol.findUnique({ where: { nombre: d.nombre }, select: { id: true } });
+    const existe = await prisma.rol.findFirst({ where: { nombre: d.nombre }, select: { id: true } });
     if (existe) fail("Ya existe un rol con ese nombre.");
-    const rol = await prisma.rol.create({ data: { nombre: d.nombre, descripcion: d.descripcion, activo: true } });
+    const rol = await prisma.rol.create({ data: { empresaId: await empresaActual(), nombre: d.nombre, descripcion: d.descripcion, activo: true } });
     revalidatePath(PATH);
     return rol.id;
   });

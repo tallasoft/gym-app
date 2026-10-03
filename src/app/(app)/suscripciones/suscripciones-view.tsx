@@ -24,7 +24,7 @@ import { anularSuscripcion, descongelarSuscripcion, restaurarSuscripcion } from 
 import { PageHeader, StatCard } from "@/components/app/page-header";
 import { DataTable, Segmented, type Column } from "@/components/app/data-table";
 import { useAction } from "@/components/app/use-action";
-import { useCan } from "@/components/app/app-shell";
+import { useCan, useEmpresa } from "@/components/app/app-shell";
 import { VentaResultDialog, type TicketData } from "@/components/app/ticket";
 import type { SocioOption } from "@/components/app/socio-picker";
 import { Button } from "@/components/ui/button";
@@ -41,7 +41,6 @@ import {
 import { ESTADO_SUSCRIPCION_UI } from "@/lib/estado";
 import { formatDate } from "@/lib/dates";
 import { formatMoney, formatNumber, whatsappLink } from "@/lib/utils";
-import { GYM } from "@/lib/constants";
 import { ConfirmDialog } from "../socios/confirm-dialog";
 import { VenderPlanDialog } from "./vender-plan-dialog";
 import { CobrarDialog } from "./cobrar-dialog";
@@ -65,9 +64,8 @@ const FILTROS: Record<Filtro, (s: SuscripcionRow) => boolean> = {
   anuladas: (s) => s.estado === "ANULADA",
 };
 
-function mensajeRecordatorio(s: SuscripcionRow) {
+function mensajeRecordatorio(s: SuscripcionRow, gym: string) {
   const nombre = s.socio.nombreCompleto;
-  const gym = GYM.nombre;
   if (s.estado === "DEUDA") {
     return `Hola ${nombre}, ¡un saludo de ${gym}! Te recordamos que tienes una cuota pendiente de ${formatMoney(
       montoCuota(s.membresia),
@@ -96,6 +94,7 @@ export function SuscripcionesView({
 }) {
   const router = useRouter();
   const can = useCan();
+  const empresa = useEmpresa();
   const { pending, exec } = useAction();
 
   const [filtro, setFiltro] = React.useState<Filtro>("todas");
@@ -278,7 +277,7 @@ export function SuscripcionesView({
             )}
             {s.socio.telefono && !anulada && (
               <DropdownMenuItem asChild>
-                <a href={whatsappLink(s.socio.telefono, mensajeRecordatorio(s))} target="_blank" rel="noreferrer">
+                <a href={whatsappLink(s.socio.telefono, mensajeRecordatorio(s, empresa.nombre))} target="_blank" rel="noreferrer">
                   <MessageCircle /> Recordatorio WhatsApp
                 </a>
               </DropdownMenuItem>

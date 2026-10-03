@@ -1,4 +1,5 @@
 import "server-only";
+import { tokenConsultas } from "@/server/empresa";
 
 export type ConsultaDocumento = {
   success: boolean;
@@ -34,7 +35,7 @@ function nombreDe(r: Raw): string | null {
 
 async function consultar(base: string, numero: string): Promise<ConsultaDocumento> {
   const res = await fetch(`${base}${numero}`, {
-    headers: { Authorization: `Bearer ${process.env.CONSULTA_API_TOKEN ?? ""}` },
+    headers: { Authorization: `Bearer ${await tokenConsultas()}` },
     signal: AbortSignal.timeout(10_000),
     cache: "no-store",
   });

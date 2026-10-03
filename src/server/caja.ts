@@ -7,6 +7,7 @@ import { round2 } from "@/lib/utils";
 import { num } from "@/lib/serialize";
 import { ROL_ADMIN } from "@/lib/permissions";
 import { PRODUCTO_MEMBRESIA } from "@/lib/constants";
+import { empresaActual } from "@/lib/tenant";
 
 type Db = Tx | typeof prisma;
 
@@ -120,7 +121,7 @@ export async function abrirSesion(input: {
       fail(`Ya hay una sesión abierta (turno ${abierta.turno}, aperturada por ${abierta.username}). Ciérrela antes de abrir otra.`);
     }
     return tx.sesionCaja.create({
-      data: {
+      data: { empresaId: await empresaActual(),
         username: input.username,
         turno: input.turno?.trim() || "General",
         montoInicial: input.montoInicial,
@@ -190,7 +191,7 @@ export async function registrarMovimiento(input: {
     }
 
     return tx.movimientoCaja.create({
-      data: {
+      data: { empresaId: await empresaActual(),
         sesionId: sesion.id,
         tipo: input.tipo,
         descripcion: input.descripcion.trim(),

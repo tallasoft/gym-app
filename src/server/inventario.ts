@@ -2,6 +2,7 @@ import "server-only";
 import type { Tx } from "@/lib/prisma";
 import { fail } from "@/lib/action";
 import { nowLocal } from "@/lib/dates";
+import { empresaActual } from "@/lib/tenant";
 
 /**
  * Único punto de modificación de stock: actualiza el producto y registra el
@@ -46,7 +47,7 @@ export async function moverStock(
   }
 
   return tx.movimientoInventario.create({
-    data: {
+    data: { empresaId: await empresaActual(),
       productoId: p.id,
       tipo: m.tipo,
       cantidad: m.cantidad,

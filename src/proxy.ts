@@ -1,8 +1,18 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySession } from "@/lib/session";
 
-// Rutas accesibles sin sesión
-const PUBLIC = ["/login", "/catalogo", "/api/public", "/api/uploads", "/api/consultas", "/api/cron"];
+// Rutas accesibles sin sesión de usuario. /api/plataforma valida su propia clave
+// (PLATFORM_API_KEY) y /api/auth/plataforma un token de acceso de un solo uso.
+const PUBLIC = [
+  "/login",
+  "/catalogo",
+  "/api/public",
+  "/api/uploads",
+  "/api/consultas",
+  "/api/cron",
+  "/api/plataforma",
+  "/api/auth/plataforma",
+];
 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;

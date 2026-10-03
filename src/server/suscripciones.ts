@@ -6,6 +6,7 @@ import { num } from "@/lib/serialize";
 import { PRODUCTO_MEMBRESIA, type MetodoPagoT, type TipoComprobanteT } from "@/lib/constants";
 import { mailConfirmacionPlan } from "@/lib/integrations/email";
 import { procesarComprobante, registrarVenta } from "@/server/ventas";
+import { empresaActual } from "@/lib/tenant";
 
 type Db = Tx | typeof prisma;
 
@@ -31,9 +32,9 @@ async function productoMembresia(tx: Tx) {
   if (existente) return existente;
   const cat =
     (await tx.categoriaProducto.findFirst({ where: { nombre: "OTRO" } })) ??
-    (await tx.categoriaProducto.create({ data: { nombre: "OTRO" } }));
+    (await tx.categoriaProducto.create({ data: { empresaId: await empresaActual(), nombre: "OTRO" } }));
   return tx.producto.create({
-    data: {
+    data: { empresaId: await empresaActual(),
       nombre: PRODUCTO_MEMBRESIA,
       categoriaId: cat.id,
       descripcion: "Servicio de venta de plan de membresía",
@@ -99,7 +100,7 @@ export async function registrarPago(
   });
 
   return tx.pago.create({
-    data: {
+    data: { empresaId: await empresaActual(),
       suscripcionId: sus.id,
       monto,
       fechaPago: nowLocal(),
@@ -155,7 +156,7 @@ export async function crearSuscripcion(input: NuevaSuscripcion) {
       const cobrar = input.cobrarAhora !== false;
 
       const sus = await tx.suscripcion.create({
-        data: {
+        data: { empresaId: await empresaActual(),
           socioId: socio.id,
           membresiaId: m.id,
           fechaInicio: inicio,
@@ -180,7 +181,7 @@ export async function crearSuscripcion(input: NuevaSuscripcion) {
           username: input.username,
         });
         await tx.pago.create({
-          data: {
+          data: { empresaId: await empresaActual(),
             suscripcionId: sus.id,
             monto: montoPago,
             fechaPago: nowLocal(),
@@ -250,7 +251,7 @@ export async function congelar(input: { suscripcionId: number; fechaInicio?: str
       data: { estaCongelada: true, fechaCongelacion: inicio, motivoCongelacion: input.motivo.trim() },
     });
     return tx.congelamiento.create({
-      data: { suscripcionId: sus.id, fechaInicio: inicio, fechaFin: addDays(inicio, input.dias), motivo: input.motivo.trim() },
+      data: { empresaId: await empresaActual(), suscripcionId: sus.id, fechaInicio: inicio, fechaFin: addDays(inicio, input.dias), motivo: input.motivo.trim() },
     });
   });
 }

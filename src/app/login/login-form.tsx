@@ -7,7 +7,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 
-export function LoginForm({ next }: { next?: string }) {
+export function LoginForm({
+  next,
+  empresaInicial,
+  empresaFija,
+}: {
+  next?: string;
+  empresaInicial: string;
+  /** Hay un solo gimnasio: no se muestra el campo */
+  empresaFija: boolean;
+}) {
   const [state, action, pending] = useActionState(login, undefined);
   const [show, setShow] = useState(false);
 
@@ -20,8 +29,25 @@ export function LoginForm({ next }: { next?: string }) {
           {state.error}
         </div>
       )}
+      {empresaFija ? (
+        <input type="hidden" name="empresa" value={empresaInicial} />
+      ) : (
+        <Field label="Gimnasio" htmlFor="empresa" hint="Código de tu gimnasio, por ejemplo: the-jungle">
+          <Input
+            id="empresa"
+            name="empresa"
+            defaultValue={empresaInicial}
+            autoComplete="organization"
+            autoCapitalize="none"
+            spellCheck={false}
+            autoFocus={!empresaInicial}
+            required
+            className="h-10"
+          />
+        </Field>
+      )}
       <Field label="Usuario" htmlFor="username">
-        <Input id="username" name="username" autoComplete="username" autoFocus required className="h-10" />
+        <Input id="username" name="username" autoComplete="username" autoFocus={!!empresaInicial || empresaFija} required className="h-10" />
       </Field>
       <Field label="Contraseña" htmlFor="password">
         <div className="relative">

@@ -7,6 +7,7 @@ import { requireUser } from "@/lib/auth";
 import { fail, run } from "@/lib/action";
 import { nowLocal } from "@/lib/dates";
 import { round2 } from "@/lib/utils";
+import { empresaActual } from "@/lib/tenant";
 
 const planSchema = z
   .object({
@@ -89,7 +90,7 @@ export async function crearPlan(input: PlanInput) {
     const d = planSchema.parse(input);
     await validarNombre(d.nombre);
     await prisma.membresia.create({
-      data: { ...toData(d), estado: "DISPONIBLE", creadoPor: user.username, fechaCreacion: nowLocal() },
+      data: { empresaId: await empresaActual(), ...toData(d), estado: "DISPONIBLE", creadoPor: user.username, fechaCreacion: nowLocal() },
     });
     revalidar();
   });

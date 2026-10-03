@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { fail, run } from "@/lib/action";
 import { nowLocal } from "@/lib/dates";
+import { empresaActual } from "@/lib/tenant";
 
 const PATH = "/configuracion";
 
@@ -32,7 +33,7 @@ const optText = (max: number, msg = "Texto demasiado largo") =>
     .transform((v) => (v ? v : null));
 
 async function configuracion() {
-  return (await prisma.configuracionWeb.findFirst({ orderBy: { id: "asc" } })) ?? prisma.configuracionWeb.create({ data: {} });
+  return (await prisma.configuracionWeb.findFirst({ orderBy: { id: "asc" } })) ?? prisma.configuracionWeb.create({ data: { empresaId: await empresaActual(),} });
 }
 
 // ───────────────────────────── Marca ─────────────────────────────
@@ -107,7 +108,7 @@ export async function crearSlider(input: z.input<typeof sliderSchema>) {
     await requireUser("catalogo:editar");
     const d = sliderSchema.parse(input);
     if (d.textoBoton && !d.enlaceUrl) fail("Si indicas un texto de botón, agrega también el enlace.");
-    const s = await prisma.sliderWeb.create({ data: d, select: { id: true } });
+    const s = await prisma.sliderWeb.create({ data: { ...d, empresaId: await empresaActual() }, select: { id: true } });
     revalidar();
     return s.id;
   });

@@ -33,8 +33,5 @@ export const DURACIONES_PRESET = [
   { label: "Anual", dias: 365 },
 ];
 
-export const GYM = {
-  nombre: process.env.NEXT_PUBLIC_GYM_NOMBRE ?? "THE JUNGLE",
-  ruc: process.env.NEXT_PUBLIC_GYM_RUC ?? "",
-  direccion: process.env.NEXT_PUBLIC_GYM_DIRECCION ?? "",
-};
+// Los datos del gimnasio (nombre, RUC, dirección) ya no son globales: viven en la tabla
+// `empresas`. En el cliente usa useEmpresa() (app) o useEmpresaPublica() (catálogo).

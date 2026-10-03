@@ -1,6 +1,8 @@
 import "server-only";
 import { z, ZodError } from "zod";
 import { BusinessError, errorMessage } from "@/lib/action";
+import { empresaActual } from "@/lib/tenant";
+import { esArchivoDeEmpresa } from "@/server/storage";
 
 /** Datos del cliente comunes a las solicitudes online del catálogo. */
 export const clienteSchema = z.object({
@@ -18,8 +20,15 @@ export const clienteSchema = z.object({
     .string()
     .trim()
     .max(500)
-    .refine((v) => /^\/api\/uploads\/[A-Za-z0-9._-]+$/.test(v), "Adjunta la captura del comprobante de pago"),
+    .refine((v) => /^\/api\/uploads\/empresas\/\d+\/[A-Za-z0-9._-]+$/.test(v), "Adjunta la captura del comprobante de pago"),
 });
+
+/** El comprobante debe haberse subido al catálogo de este mismo gimnasio. */
+export async function validarComprobante(url: string) {
+  if (!esArchivoDeEmpresa(url, await empresaActual())) {
+    throw new BusinessError("Adjunta la captura del comprobante de pago");
+  }
+}
 
 /** Traduce errores a una respuesta JSON: negocio/validación → 400, otros → 500. */
 export function errorResponse(e: unknown) {

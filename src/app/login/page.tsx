@@ -1,14 +1,33 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { Dumbbell, ShieldCheck, Users, Wallet } from "lucide-react";
+import { Building2, Dumbbell, ShieldCheck, Users, Wallet } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
+import { prismaBase } from "@/lib/prisma";
+import { EMPRESA_COOKIE } from "@/lib/session";
 import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = { title: "Iniciar sesión" };
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   if (await getCurrentUser()) redirect("/");
-  const { next } = await searchParams;
+  const { next, empresa: empresaParam, error } = await searchParams;
+  const avisoAcceso = error === "acceso" ? "El enlace de acceso desde el panel expiró o ya fue usado. Genera uno nuevo." : null;
+
+  // Gimnasio a prellenar: ?empresa=slug > último usado > único gimnasio activo
+  const recordado = (await cookies()).get(EMPRESA_COOKIE)?.value;
+  const slugInicial = (typeof empresaParam === "string" ? empresaParam : recordado)?.toLowerCase();
+  const activas = await prismaBase.empresa.findMany({
+    where: { activo: true },
+    select: { slug: true, nombre: true, logoUrl: true },
+    take: 2,
+    orderBy: { id: "asc" },
+  });
+  const unica = activas.length === 1 ? activas[0] : null;
+  const empresa =
+    (slugInicial
+      ? await prismaBase.empresa.findFirst({ where: { slug: slugInicial, activo: true }, select: { slug: true, nombre: true, logoUrl: true } })
+      : null) ?? unica;
 
   return (
     <div className="grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
@@ -25,15 +44,13 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
             <Dumbbell className="size-5" />
           </div>
           <div>
-            <p className="text-sm font-semibold tracking-[0.2em]">THE JUNGLE</p>
-            <p className="text-xs text-sidebar-muted">Gestión de gimnasio</p>
+            <p className="text-sm font-semibold tracking-[0.2em] uppercase">Gym Manager</p>
+            <p className="text-xs text-sidebar-muted">Gestión de gimnasios</p>
           </div>
         </div>
 
         <div className="relative max-w-md">
-          <h2 className="text-3xl leading-tight font-semibold text-white">
-            Todo tu gimnasio en un solo lugar.
-          </h2>
+          <h2 className="text-3xl leading-tight font-semibold text-white">Todo tu gimnasio en un solo lugar.</h2>
           <p className="mt-3 text-sidebar-muted">
             Socios, membresías, control de acceso, punto de venta, caja y facturación electrónica.
           </p>
@@ -53,20 +70,35 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           </ul>
         </div>
 
-        <p className="relative text-xs text-sidebar-muted">© {new Date().getFullYear()} The Jungle Gym</p>
+        <p className="relative text-xs text-sidebar-muted">© {new Date().getFullYear()} PUKIO</p>
       </aside>
 
       <main className="flex items-center justify-center p-6 sm:p-12">
         <div className="w-full max-w-sm">
-          <div className="mb-8 flex items-center gap-2 lg:hidden">
-            <div className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-              <Dumbbell className="size-5" />
+          <div className="mb-8 flex items-center gap-3">
+            {empresa?.logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={empresa.logoUrl} alt="" className="size-11 rounded-lg border bg-white object-contain" />
+            ) : (
+              <div className="flex size-11 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                {empresa ? <Building2 className="size-5" /> : <Dumbbell className="size-5" />}
+              </div>
+            )}
+            <div>
+              <p className="font-semibold">{empresa?.nombre ?? "Gym Manager"}</p>
+              <p className="text-xs text-muted-foreground">{empresa ? "Acceso del personal" : "Gestión de gimnasios"}</p>
             </div>
-            <span className="font-semibold tracking-[0.2em]">THE JUNGLE</span>
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">Iniciar sesión</h1>
           <p className="mt-1 text-sm text-muted-foreground">Ingresa con tu usuario del sistema.</p>
-          <LoginForm next={typeof next === "string" ? next : undefined} />
+          {avisoAcceso && (
+            <p className="mt-4 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">{avisoAcceso}</p>
+          )}
+          <LoginForm
+            next={typeof next === "string" ? next : undefined}
+            empresaInicial={empresa?.slug ?? slugInicial ?? ""}
+            empresaFija={!!unica && !slugInicial}
+          />
         </div>
       </main>
     </div>

@@ -1,5 +1,6 @@
 import { expirarSolicitudesProducto } from "@/server/solicitudes";
 import { descongelarVencidas } from "@/server/suscripciones";
+import { porCadaEmpresa } from "@/server/cron";
 import { cronUnauthorized } from "../auth";
 
 export const runtime = "nodejs";
@@ -15,9 +16,12 @@ export async function GET(req: Request) {
   const denied = cronUnauthorized(req);
   if (denied) return denied;
   try {
-    const expirados = await expirarSolicitudesProducto();
-    await descongelarVencidas();
-    return Response.json({ ok: true, pedidosExpirados: expirados });
+    const empresas = await porCadaEmpresa(async () => {
+      const pedidosExpirados = await expirarSolicitudesProducto();
+      await descongelarVencidas();
+      return { pedidosExpirados };
+    });
+    return Response.json({ ok: empresas.every((e) => e.ok), empresas });
   } catch (e) {
     console.error("cron/solicitudes", e);
     return Response.json({ ok: false, error: "Error al ejecutar la tarea" }, { status: 500 });

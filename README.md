@@ -78,7 +78,8 @@ npm run dev          # http://localhost:3000
 | `RATE_LIMIT_MAX_REQUESTS`, `RATE_LIMIT_WINDOW_SECONDS` | Límite de peticiones por IP (login, consultas, solicitudes públicas) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`, `MAIL_FROM_NAME` | Correo saliente |
 | `CRON_SECRET` | Token requerido por las rutas `/api/cron/*` |
-| `NEXT_PUBLIC_GYM_NOMBRE`, `NEXT_PUBLIC_GYM_RUC`, `NEXT_PUBLIC_GYM_DIRECCION` | Datos impresos en tickets y en la tienda |
+| `PLATFORM_API_KEY` | Clave compartida con el panel central para `/api/plataforma/*` (mín. 32 caracteres) |
+| `SEED_EMPRESA_SLUG`, `SEED_EMPRESA_NOMBRE` | Empresa que crea el seed si la BD no tiene ninguna |
 | `SEED_ADMIN_PASSWORD` | Contraseña del usuario `admin` creado por el seed (solo si no hay usuarios) |
 
 ## Base de datos
@@ -158,6 +159,104 @@ UPDATE solicitudes_producto  SET comprobante_url = substring(comprobante_url fro
 
 Hazlo solo para archivos que realmente existan en `uploads/`; si no, la imagen quedará rota.
 Las imágenes nuevas se validan, se redimensionan (máx. 1200 px) y se guardan como WEBP.
+
+### Almacenamiento en bucket S3 y carpetas por empresa
+
+Con `S3_BUCKET` (y las variables `AWS_*` de `.env.example`) las imágenes se guardan en un bucket S3 compatible
+(Neon Storage, AWS, R2…); sin él, en la carpeta local `uploads/`. El bucket puede ser privado: la app las sirve
+en `/api/uploads/…`. Cada gimnasio tiene su carpeta:
+
+```
+uploads/empresas/<empresaId>/img_<uuid>.webp     ← logos, productos, planes, slider y comprobantes
+uploads/plataforma/img_<uuid>.webp               ← temporal: logo subido desde el panel antes de crear la empresa
+```
+
+Los comprobantes del catálogo solo se aceptan si se subieron al mismo gimnasio. Para mover las imágenes existentes
+a la carpeta de su empresa (y al bucket) y actualizar sus URLs en la BD:
+
+```bash
+npm run storage:migrar                       # copia y actualiza las URLs (no borra nada)
+npm run storage:migrar -- --borrar-antiguos  # tras verificar: borra los archivos sueltos ya sin uso
+```
+
+## Multiempresa (varios gimnasios)
+
+Una sola instalación atiende a varios gimnasios. Cada gimnasio es una **empresa** (tabla `empresas`) y todas
+las tablas de negocio (socios, planes, ventas, caja, productos, usuarios, roles…) llevan `empresa_id`.
+
+- **Aislamiento automático.** `src/lib/prisma.ts` exporta `prisma`, un cliente que añade la empresa de la
+  sesión a toda consulta, actualización, borrado y creación en esos modelos. Aunque una pantalla olvide
+  filtrar, un gimnasio nunca ve ni modifica datos de otro (probado: abrir `/socios/<id de otra empresa>` da 404).
+  `prismaBase` (sin filtro) se usa solo para login, crons y la API de plataforma.
+- **Únicos por empresa:** usuario, DNI/RUC de socio, nombre de plan, categoría, rol y numeración de
+  boletas/facturas (B001/F001 independientes por empresa). Cada empresa tiene su propia caja.
+- **Login:** pide el *código* del gimnasio (`the-jungle`), que se recuerda en el navegador. Con
+  `/login?empresa=<código>` se prellena; si solo hay un gimnasio activo el campo no se muestra.
+- **Catálogo público:** `/catalogo/<código>`; `/catalogo` lista los gimnasios (o redirige si hay uno).
+  Las rutas `/api/public/*` reciben `?empresa=<código>`.
+- **Configuración por empresa:** nombre, razón social, RUC y dirección (tickets), logo, plan, credenciales
+  SUNAT y token de consultas DNI/RUC. Si las credenciales están vacías se usan las del `.env`.
+- **Crons:** recorren todas las empresas activas; un error en una no detiene a las demás.
+- **Empresa suspendida:** su personal no puede iniciar sesión, las sesiones abiertas se invalidan y su
+  catálogo público devuelve 404.
+
+### Migraciones
+
+Desde esta versión el esquema se versiona con `prisma/migrations`:
+
+| Migración | Contenido |
+| --- | --- |
+| `0_init` | Esquema base (el que ya tenía la BD creada con `db push`) |
+| `1_multiempresa` | Crea `empresas`, inserta la empresa 1 (*The Jungle*), añade `empresa_id` a todas las tablas asignando los datos existentes a la empresa 1, y convierte los únicos globales en únicos por empresa |
+| `2_empresa_normalizada` | Saca de `empresas` el plan (`planes_plataforma`), las credenciales (`empresa_integraciones`) y el motivo de suspensión (`empresa_estado_historial`) |
+
+La CLI de Prisma y el seed leen `.env.local` antes que `.env` (igual que `next dev`), así que actúan sobre la BD
+de desarrollo. Si el código se actualiza y la BD no, verás `P2022 ColumnNotFound`: aplica las migraciones pendientes.
+
+Para aplicarlas a una BD existente (por ejemplo Neon) — **haz respaldo antes** y apunta `DATABASE_URL` a esa BD:
+
+```bash
+pg_dump --dbname="$DATABASE_URL" -Fc -f respaldo.dump
+npx prisma migrate resolve --applied 0_init   # solo la primera vez: marca el esquema base como aplicado
+npx prisma migrate deploy                     # aplica las migraciones pendientes
+npm run db:seed                               # permisos, planes y datos base de cada empresa (idempotente)
+```
+
+Después completa los datos de la empresa 1 (RUC, dirección, credenciales SUNAT) desde el panel central.
+En una BD nueva basta con `npx prisma migrate deploy && npm run db:seed`.
+
+## Panel central (Control Center)
+
+El panel de PUKIO (`opendata/panel`) tiene una app **Gym Manager** desde la que se administran todos los
+gimnasios: crear empresas (ya listas para operar, con su administrador inicial), editar sus datos y
+credenciales SUNAT, gestionar sus administradores, suspender/reactivar, ver métricas consolidadas y
+**entrar a cualquier gimnasio** sin contraseña.
+
+- **API de plataforma** (`/api/plataforma/*`): solo la usa el servidor del panel, protegida con
+  `PLATFORM_API_KEY` (comparación en tiempo constante). El panel envía el correo del administrador en
+  `X-Plataforma-Usuario` para auditoría. Las credenciales SUNAT nunca se devuelven (solo si están configuradas).
+
+  | Método y ruta | Uso |
+  | --- | --- |
+  | `GET resumen` | Totales, ingresos de 30 días y métricas por empresa |
+  | `GET / POST empresas` | Listar / crear empresa (roles, categorías, catálogo y administrador inicial) |
+  | `GET / PATCH empresas/:id` | Detalle / actualizar datos, plan, credenciales o suspender |
+  | `POST empresas/:id/usuarios` · `PATCH empresas/:id/usuarios/:uid` | Administradores: crear, restablecer contraseña/PIN, activar |
+  | `POST empresas/:id/acceso` | Enlace de acceso directo de un solo uso (60 s) |
+  | `GET / POST planes` · `PATCH planes/:id` | Catálogo de planes de la plataforma: precio mensual y límites de socios/usuarios activos (null = ilimitado) |
+  | `POST upload` | Subir logos |
+
+- **Límites del plan:** al crear o reactivar socios (también al aprobar solicitudes online) y usuarios, se
+  verifica `maxSocios` / `maxUsuarios` del plan de la empresa; si se alcanza, la operación se rechaza con un
+  mensaje claro. Bajar un límite no borra datos: solo impide agregar más.
+- **Estructura:** `empresas` (identidad) → `planes_plataforma` (N:1), `empresa_integraciones` (1:1, credenciales)
+  y `empresa_estado_historial` (1:N, auditoría de altas, suspensiones y reactivaciones).
+
+- **Acceso directo (SSO):** el panel pide un enlace a `empresas/:id/acceso` y lo abre; `/api/auth/plataforma`
+  valida el token (firmado, 60 s, un solo uso) y abre una **sesión de soporte** de 2 h con todos los permisos.
+  La app muestra un aviso y todo lo que se haga queda registrado como `plataforma:<correo>`.
+- Configuración: `PLATFORM_API_KEY` aquí debe ser igual a `GYM_PLATFORM_API_KEY` en el panel, y `APP_URL` debe
+  ser la URL pública de esta app.
 
 ## Tareas programadas (cron)
 
