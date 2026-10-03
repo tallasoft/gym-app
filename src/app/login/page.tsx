@@ -31,7 +31,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const empresa =
     (slug ? await prismaBase.empresa.findFirst({ where: { slug, activo: true }, select }) : null) ??
     (activas.length === 1 ? activas[0] : null);
-  const logo = empresa ? (empresa.logoUrl ?? empresa.configuracion?.logoUrl ?? null) : null;
+  const logo = empresa ? (empresa.configuracion?.logoUrl ?? empresa.logoUrl ?? null) : null;
 
   return (
     <div className="grid min-h-screen lg:grid-cols-[1.1fr_1fr]">

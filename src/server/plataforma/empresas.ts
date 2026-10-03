@@ -165,7 +165,16 @@ const SELECT_RESUMEN = {
   activo: true,
   fechaCreacion: true,
   plan: { select: { codigo: true, nombre: true, maxSocios: true, maxUsuarios: true } },
+  configuracion: { select: { logoUrl: true } },
 } as const;
+
+/**
+ * Logo de la empresa. El gimnasio lo cambia en «Catálogo web» (configuracion_web) y el panel en
+ * «Apariencia» (empresas); ambos se sincronizan, y si difieren manda el del catálogo (el más reciente
+ * que ve el gimnasio).
+ */
+const logoDe = (e: { logoUrl: string | null; configuracion: { logoUrl: string | null } | null }) =>
+  e.configuracion?.logoUrl ?? e.logoUrl ?? null;
 
 /** Último motivo de suspensión de cada empresa indicada (desde el historial). */
 async function motivosSuspension(ids: number[]) {
@@ -193,8 +202,9 @@ export async function listarEmpresas() {
   const empresas = await prismaBase.empresa.findMany({ select: SELECT_RESUMEN, orderBy: { nombre: "asc" } });
   const ids = empresas.map((e) => e.id);
   const [m, motivos] = await Promise.all([metricas(ids), motivosSuspension(empresas.filter((e) => !e.activo).map((e) => e.id))]);
-  return empresas.map(({ plan, ...e }) => ({
+  return empresas.map(({ plan, configuracion, ...e }) => ({
     ...e,
+    logoUrl: logoDe({ logoUrl: e.logoUrl, configuracion }),
     plan: plan.codigo,
     planNombre: plan.nombre,
     /** Límites del plan (null = ilimitado); el uso está en metricas.sociosActivos / usuariosActivos */
@@ -254,6 +264,7 @@ export async function detalleEmpresa(id: number) {
       plan: { select: { codigo: true, nombre: true, maxSocios: true, maxUsuarios: true } },
       integraciones: true,
       apariencia: { select: { colorPrimario: true, tipografia: true } },
+      configuracion: { select: { logoUrl: true } },
       historialEstado: { orderBy: { fecha: "desc" }, take: 20, select: { id: true, activo: true, motivo: true, usuario: true, fecha: true } },
     },
   });
@@ -266,10 +277,11 @@ export async function detalleEmpresa(id: number) {
       select: { id: true, username: true, activo: true, pinAdmin: true, fechaCreacion: true, rol: { select: { nombre: true } } },
     }),
   ]);
-  const { plan, integraciones, apariencia, historialEstado, ...datos } = e;
+  const { plan, integraciones, apariencia, configuracion, historialEstado, ...datos } = e;
   const ultimaSuspension = historialEstado.find((h) => !h.activo);
   return {
     ...datos,
+    logoUrl: logoDe({ logoUrl: datos.logoUrl, configuracion }),
     plan: plan.codigo,
     planNombre: plan.nombre,
     limites: { maxSocios: plan.maxSocios, maxUsuarios: plan.maxUsuarios },
@@ -383,6 +395,10 @@ export async function actualizarEmpresa(id: number, input: unknown, usuario: str
         fechaModificacion: ahora,
       },
     });
+    // Mismo logo en el catálogo y el panel del gimnasio (configuracion_web)
+    if (datos.logoUrl !== undefined) {
+      await tx.configuracionWeb.updateMany({ where: { empresaId: id }, data: { logoUrl: datos.logoUrl } });
+    }
     if (colorPrimario !== undefined || tipografia !== undefined) {
       const apariencia = {
         ...(colorPrimario !== undefined ? { colorPrimario: colorPrimario?.toLowerCase() ?? null } : {}),

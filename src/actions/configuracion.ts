@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
+import { prisma, prismaBase } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { fail, run } from "@/lib/action";
 import { nowLocal } from "@/lib/dates";
@@ -44,6 +44,8 @@ export async function guardarLogo(logoUrl: string | null) {
     const url = logoUrl ? imagenUrlSchema.parse(logoUrl) : null;
     const cfg = await configuracion();
     await prisma.configuracionWeb.update({ where: { id: cfg.id }, data: { logoUrl: url } });
+    // Mismo logo para la empresa (login, ticket y panel central)
+    await prismaBase.empresa.update({ where: { id: cfg.empresaId }, data: { logoUrl: url } });
     revalidar();
     revalidatePath("/", "layout");
   });
