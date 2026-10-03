@@ -2,6 +2,8 @@ import { z } from "zod";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { crearSolicitudProducto } from "@/server/solicitudes";
 import { conEmpresaPublica } from "@/server/publico";
+import { mantenerEmpresa } from "@/server/mantenimiento";
+import { empresaActual } from "@/lib/tenant";
 import { clienteSchema, errorResponse, readJson, validarComprobante } from "../solicitud-schema";
 
 export const runtime = "nodejs";
@@ -39,6 +41,8 @@ export async function POST(req: Request) {
       if (items.some((i) => i.cantidad > 20)) {
         return Response.json({ error: "La cantidad máxima por producto es 20." }, { status: 400 });
       }
+      // Libera primero el stock de pedidos vencidos para no rechazar este por falta de stock
+      await mantenerEmpresa(await empresaActual());
       const sol = await crearSolicitudProducto({ ...d, items });
       return Response.json({ id: sol.id, codigo: `SOL-${sol.id}` }, { status: 201 });
     } catch (e) {

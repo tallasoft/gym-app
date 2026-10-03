@@ -262,8 +262,12 @@ credenciales SUNAT, gestionar sus administradores, suspender/reactivar, ver mét
 
 | Ruta | Frecuencia | Qué hace |
 | --- | --- | --- |
-| `GET /api/cron/solicitudes` | cada hora (`0 * * * *`) | Rechaza pedidos online pendientes con más de 24 h y libera su stock; descongela suscripciones cuyo congelamiento terminó |
+| `GET /api/cron/solicitudes` | diario 05:00 Lima (`0 10 * * *` UTC), respaldo | Rechaza pedidos online pendientes con más de 24 h y libera su stock; descongela suscripciones cuyo congelamiento terminó |
 | `GET /api/cron/alertas-vencimiento` | diario 08:00 Lima (`0 13 * * *` UTC) | Envía correo a socios cuyo plan vence en exactamente 5 días hábiles |
+
+Las tareas de `solicitudes` **no dependen del cron**: la app las ejecuta a demanda (`src/server/mantenimiento.ts`)
+al abrir el panel del gimnasio, el catálogo o al crear un pedido online, como máximo una vez cada 10 minutos por
+empresa. Así funciona en Vercel Hobby (que solo permite crons diarios) sin GitHub Actions ni servicios externos.
 
 Ambas exigen la cabecera `Authorization: Bearer <CRON_SECRET>` (401 si no coincide, 500 si `CRON_SECRET` no está definido).
 
@@ -271,7 +275,7 @@ Ambas exigen la cabecera `Authorization: Bearer <CRON_SECRET>` (401 si no coinci
   está configurado como variable de entorno del proyecto.
 - **Servidor propio (Linux)**:
   ```cron
-  0 * * * *  curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://tu-dominio/api/cron/solicitudes
+  0 5 * * *  curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://tu-dominio/api/cron/solicitudes
   0 8 * * *  curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://tu-dominio/api/cron/alertas-vencimiento
   ```
   (con la zona horaria del servidor en `America/Lima`).
