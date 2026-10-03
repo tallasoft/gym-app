@@ -27,5 +27,5 @@ export async function GET(_req: Request, { params }: { params: Promise<{ path: s
     "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
   };
   if (archivo.size != null) headers["Content-Length"] = String(archivo.size);
-  return new Response(archivo.body, { headers });
+  return new Response(archivo.body as BodyInit, { headers });
 }
