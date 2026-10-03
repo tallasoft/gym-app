@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import { cn, formatMoney, round2 } from "@/lib/utils";
 import type { CheckoutTarget, DatosPago } from "./types";
+import { conEmpresa, useEmpresaPublica } from "./empresa-context";
 
 type Form = {
   dni: string;
@@ -108,6 +109,7 @@ function CheckoutBody({
   const [buscando, setBuscando] = React.useState(false);
   const [codigo, setCodigo] = React.useState<string | null>(null);
   const ultimoDni = React.useRef(inicial.dni);
+  const { slug } = useEmpresaPublica();
 
   const total =
     target.tipo === "plan" ? target.plan.precio : round2(target.items.reduce((a, i) => a + i.precio * i.cantidad, 0));
@@ -123,7 +125,7 @@ function CheckoutBody({
     setBuscando(true);
     try {
       // Primero busca en la base de datos de socios registrados
-      const r = await fetch(`/api/public/socio/${dni}`, { cache: "no-store" });
+      const r = await fetch(conEmpresa(`/api/public/socio/${dni}`, slug), { cache: "no-store" });
       if (r.ok) {
         const j = (await r.json()) as { nombreCompleto?: string; telefono?: string; email?: string };
         setForm((f) => ({
@@ -171,7 +173,7 @@ function CheckoutBody({
 
     setEnviando(true);
     try {
-      const res = await fetch(url, {
+      const res = await fetch(conEmpresa(url, slug), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -413,6 +415,7 @@ function CopyValue({ value, className }: { value: string; className?: string }) 
 }
 
 function ComprobanteUpload({ value, onChange }: { value: string | null; onChange: (url: string | null) => void }) {
+  const { slug } = useEmpresaPublica();
   const ref = React.useRef<HTMLInputElement>(null);
   const [subiendo, setSubiendo] = React.useState(false);
 
@@ -429,7 +432,7 @@ function ComprobanteUpload({ value, onChange }: { value: string | null; onChange
     try {
       const fd = new FormData();
       fd.append("file", file);
-      const res = await fetch("/api/public/upload", { method: "POST", body: fd });
+      const res = await fetch(conEmpresa("/api/public/upload", slug), { method: "POST", body: fd });
       const json = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
       if (!res.ok || !json.url) throw new Error(json.error || "No se pudo subir la imagen.");
       onChange(json.url);

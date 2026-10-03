@@ -10,11 +10,111 @@ datasource db {
   provider = "postgresql"
 }
 
+// ───────────────────────────── Multiempresa ─────────────────────────────
+// Cada gimnasio es una Empresa. Todas las tablas de negocio llevan empresa_id y la app
+// filtra automáticamente por la empresa de la sesión (ver src/lib/prisma.ts).
+
+model Empresa {
+  id                Int       @id @default(autoincrement())
+  slug              String    @unique @db.VarChar(60)
+  nombre            String    @db.VarChar(150)
+  razonSocial       String?   @map("razon_social") @db.VarChar(200)
+  ruc               String?   @db.VarChar(11)
+  direccion         String?   @db.VarChar(255)
+  telefono          String?   @db.VarChar(15)
+  email             String?   @db.VarChar(150)
+  logoUrl           String?   @map("logo_url") @db.VarChar(500)
+  /// Estado actual (consulta rápida en cada request). El detalle y motivo de cada
+  /// suspensión / reactivación vive en empresa_estado_historial.
+  activo            Boolean   @default(true)
+  planId            Int       @map("plan_id")
+  fechaCreacion     DateTime  @default(now()) @map("fecha_creacion") @db.Timestamp(6)
+  fechaModificacion DateTime? @map("fecha_modificacion") @db.Timestamp(6)
+
+  plan           PlanPlataforma          @relation(fields: [planId], references: [id])
+  integraciones  EmpresaIntegraciones?
+  historialEstado EmpresaEstadoHistorial[]
+
+  // Relaciones inversas (no son columnas: cada modelo es su propia tabla con empresa_id → empresas.id)
+  usuarios              Usuario[]
+  roles                 Rol[]
+  socios                Socio[]
+  membresias            Membresia[]
+  suscripciones         Suscripcion[]
+  congelamientos        Congelamiento[]
+  pagos                 Pago[]
+  asistencias           Asistencia[]
+  categorias            CategoriaProducto[]
+  productos             Producto[]
+  movimientosInventario MovimientoInventario[]
+  ventas                Venta[]
+  sesionesCaja          SesionCaja[]
+  movimientosCaja       MovimientoCaja[]
+  anulaciones           LogAnulacion[]
+  solicitudesMembresia  SolicitudMembresia[]
+  solicitudesProducto   SolicitudProducto[]
+  configuracion         ConfiguracionWeb?
+  sliders               SliderWeb[]
+  cierresLegacy         CierreCajaLegacy[]
+  egresosLegacy         EgresoLegacy[]
+
+  @@index([planId])
+  @@map("empresas")
+}
+
+/// Catálogo de planes de la plataforma (lo que paga cada gimnasio por usar el sistema).
+model PlanPlataforma {
+  id            Int      @id @default(autoincrement())
+  codigo        String   @unique @db.VarChar(30)
+  nombre        String   @db.VarChar(100)
+  descripcion   String?  @db.VarChar(255)
+  precioMensual Decimal  @default(0) @map("precio_mensual") @db.Decimal(10, 2)
+  /// Límites del plan (null = ilimitado)
+  maxSocios     Int?     @map("max_socios")
+  maxUsuarios   Int?     @map("max_usuarios")
+  activo        Boolean  @default(true)
+
+  empresas Empresa[]
+
+  @@map("planes_plataforma")
+}
+
+/// Credenciales de integraciones externas de la empresa (1:1). Si un campo está vacío
+/// se usa el valor global de las variables de entorno. Nunca se envían al navegador.
+model EmpresaIntegraciones {
+  empresaId         Int       @id @map("empresa_id")
+  facturacionRuc    String?   @map("facturacion_ruc") @db.VarChar(11)
+  facturacionApiKey String?   @map("facturacion_api_key") @db.VarChar(255)
+  consultaApiToken  String?   @map("consulta_api_token") @db.Text
+  mailFromName      String?   @map("mail_from_name") @db.VarChar(100)
+  fechaModificacion DateTime? @map("fecha_modificacion") @db.Timestamp(6)
+
+  empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+
+  @@map("empresa_integraciones")
+}
+
+/// Auditoría de suspensiones y reactivaciones de una empresa.
+model EmpresaEstadoHistorial {
+  id        Int      @id @default(autoincrement())
+  empresaId Int      @map("empresa_id")
+  activo    Boolean
+  motivo    String?  @db.VarChar(255)
+  usuario   String   @db.VarChar(100)
+  fecha     DateTime @default(now()) @db.Timestamp(6)
+
+  empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+
+  @@index([empresaId, fecha])
+  @@map("empresa_estado_historial")
+}
+
 // ───────────────────────────── Seguridad ─────────────────────────────
 
 model Usuario {
   id                Int       @id @default(autoincrement())
-  username          String    @unique @db.VarChar(255)
+  empresaId         Int       @map("empresa_id")
+  username          String    @db.VarChar(255)
   password          String    @db.VarChar(255)
   rolId             Int       @map("rol_id")
   activo            Boolean   @default(true)
@@ -25,20 +125,27 @@ model Usuario {
   modificadoPor     String?   @map("modificado_por") @db.VarChar(50)
   fechaModificacion DateTime? @map("fecha_modificacion") @db.Timestamp(6)
 
-  rol Rol @relation(fields: [rolId], references: [id])
+  rol     Rol     @relation(fields: [rolId], references: [id])
+  empresa Empresa @relation(fields: [empresaId], references: [id])
 
+  @@unique([empresaId, username])
+  @@index([empresaId])
   @@map("usuarios")
 }
 
 model Rol {
   id          Int     @id @default(autoincrement())
-  nombre      String  @unique @db.VarChar(100)
+  empresaId   Int     @map("empresa_id")
+  nombre      String  @db.VarChar(100)
   descripcion String? @db.VarChar(255)
   activo      Boolean @default(true)
 
   usuarios Usuario[]
   permisos RolPermiso[]
+  empresa  Empresa      @relation(fields: [empresaId], references: [id])
 
+  @@unique([empresaId, nombre])
+  @@index([empresaId])
   @@map("roles")
 }
 
@@ -74,9 +181,10 @@ enum EstadoSocio {
 
 model Socio {
   id                Int         @id @default(autoincrement())
+  empresaId         Int         @map("empresa_id")
   nombreCompleto    String      @map("nombre_completo") @db.VarChar(150)
-  dni               String      @unique @db.VarChar(8)
-  ruc               String?     @unique @db.VarChar(11)
+  dni               String      @db.VarChar(8)
+  ruc               String?     @db.VarChar(11)
   razonSocial       String?     @map("razon_social") @db.VarChar(200)
   telefono          String?     @db.VarChar(15)
   email             String?     @db.VarChar(150)
@@ -91,7 +199,11 @@ model Socio {
   suscripciones Suscripcion[]
   asistencias   Asistencia[]
   ventas        Venta[]
+  empresa       Empresa       @relation(fields: [empresaId], references: [id])
 
+  @@unique([empresaId, dni])
+  @@unique([empresaId, ruc])
+  @@index([empresaId])
   @@map("socios")
 }
 
@@ -102,7 +214,8 @@ enum EstadoMembresia {
 
 model Membresia {
   id                   Int             @id @default(autoincrement())
-  nombre               String          @unique @db.VarChar(100)
+  empresaId            Int             @map("empresa_id")
+  nombre               String          @db.VarChar(100)
   precio               Decimal         @db.Decimal(10, 2)
   precioCuota          Decimal?        @map("precio_cuota") @db.Decimal(10, 2)
   frecuenciaCobroDias  Int?            @map("frecuencia_cobro_dias")
@@ -119,7 +232,10 @@ model Membresia {
 
   suscripciones Suscripcion[]
   solicitudes   SolicitudMembresia[]
+  empresa       Empresa              @relation(fields: [empresaId], references: [id])
 
+  @@unique([empresaId, nombre])
+  @@index([empresaId])
   @@map("membresias")
 }
 
@@ -131,6 +247,7 @@ enum EstadoPago {
 
 model Suscripcion {
   id                  Int        @id @default(autoincrement())
+  empresaId           Int        @map("empresa_id")
   socioId             Int        @map("socio_id")
   membresiaId         Int        @map("membresia_id")
   fechaInicio         DateTime   @map("fecha_inicio") @db.Date
@@ -147,20 +264,25 @@ model Suscripcion {
   membresia      Membresia       @relation(fields: [membresiaId], references: [id])
   congelamientos Congelamiento[]
   pagos          Pago[]
+  empresa        Empresa         @relation(fields: [empresaId], references: [id])
 
   @@index([socioId])
+  @@index([empresaId])
   @@map("suscripciones")
 }
 
 model Congelamiento {
   id            Int      @id @default(autoincrement())
+  empresaId     Int      @map("empresa_id")
   suscripcionId Int      @map("suscripcion_id")
   fechaInicio   DateTime @map("fecha_inicio") @db.Date
   fechaFin      DateTime @map("fecha_fin") @db.Date
   motivo        String?  @db.VarChar(255)
 
   suscripcion Suscripcion @relation(fields: [suscripcionId], references: [id])
+  empresa     Empresa     @relation(fields: [empresaId], references: [id])
 
+  @@index([empresaId])
   @@map("congelamientos")
 }
 
@@ -173,6 +295,7 @@ enum MetodoPago {
 
 model Pago {
   id            Int        @id @default(autoincrement())
+  empresaId     Int        @map("empresa_id")
   suscripcionId Int        @map("suscripcion_id")
   monto         Decimal    @db.Decimal(10, 2)
   fechaPago     DateTime   @map("fecha_pago") @db.Timestamp(6)
@@ -182,35 +305,45 @@ model Pago {
 
   suscripcion Suscripcion @relation(fields: [suscripcionId], references: [id])
   venta       Venta?      @relation(fields: [ventaId], references: [id])
+  empresa     Empresa     @relation(fields: [empresaId], references: [id])
 
+  @@index([empresaId])
   @@map("pagos")
 }
 
 model Asistencia {
   id               Int      @id @default(autoincrement())
+  empresaId        Int      @map("empresa_id")
   socioId          Int      @map("socio_id")
   fechaHoraIngreso DateTime @map("fecha_hora_ingreso") @db.Timestamp(6)
 
-  socio Socio @relation(fields: [socioId], references: [id])
+  socio   Socio   @relation(fields: [socioId], references: [id])
+  empresa Empresa @relation(fields: [empresaId], references: [id])
 
   @@index([fechaHoraIngreso])
+  @@index([empresaId])
   @@map("asistencias")
 }
 
 // ───────────────────────────── Productos e inventario ─────────────────────────────
 
 model CategoriaProducto {
-  id     Int     @id @default(autoincrement())
-  nombre String  @unique @db.VarChar(100)
-  activo Boolean @default(true)
+  id        Int     @id @default(autoincrement())
+  empresaId Int     @map("empresa_id")
+  nombre    String  @db.VarChar(100)
+  activo    Boolean @default(true)
 
   productos Producto[]
+  empresa   Empresa    @relation(fields: [empresaId], references: [id])
 
+  @@unique([empresaId, nombre])
+  @@index([empresaId])
   @@map("categorias_producto")
 }
 
 model Producto {
   id                Int       @id @default(autoincrement())
+  empresaId         Int       @map("empresa_id")
   nombre            String    @db.VarChar(150)
   categoriaId       Int?      @map("categoria_id")
   descripcion       String?   @db.VarChar(500)
@@ -225,11 +358,13 @@ model Producto {
   modificadoPor     String?   @map("modificado_por") @db.VarChar(50)
   fechaModificacion DateTime? @map("fecha_modificacion") @db.Timestamp(6)
 
-  categoria        CategoriaProducto?          @relation(fields: [categoriaId], references: [id])
-  detallesVenta    DetalleVenta[]
-  movimientos      MovimientoInventario[]
+  categoria         CategoriaProducto?         @relation(fields: [categoriaId], references: [id])
+  detallesVenta     DetalleVenta[]
+  movimientos       MovimientoInventario[]
   detallesSolicitud DetalleSolicitudProducto[]
+  empresa           Empresa                    @relation(fields: [empresaId], references: [id])
 
+  @@index([empresaId])
   @@map("productos")
 }
 
@@ -241,6 +376,7 @@ enum TipoMovimientoInventario {
 
 model MovimientoInventario {
   id            Int                      @id @default(autoincrement())
+  empresaId     Int                      @map("empresa_id")
   productoId    Int                      @map("producto_id")
   tipo          TipoMovimientoInventario
   cantidad      Int
@@ -251,7 +387,9 @@ model MovimientoInventario {
   fechaCreacion DateTime                 @default(now()) @map("fecha_creacion") @db.Timestamp(6)
 
   producto Producto @relation(fields: [productoId], references: [id])
+  empresa  Empresa  @relation(fields: [empresaId], references: [id])
 
+  @@index([empresaId])
   @@map("movimientos_inventario")
 }
 
@@ -264,43 +402,46 @@ enum TipoComprobante {
 }
 
 model Venta {
-  id                Int             @id @default(autoincrement())
-  sesionId          Int?            @map("sesion_id")
-  socioId           Int?            @map("socio_id")
-  fecha             DateTime        @default(now()) @db.Timestamp(6)
-  total             Decimal         @db.Decimal(10, 2)
-  totalEfectivo     Decimal         @default(0) @map("total_efectivo") @db.Decimal(10, 2)
-  metodoPago        MetodoPago?     @map("metodo_pago")
-  tipoComprobante   TipoComprobante @map("tipo_comprobante")
-  serie             String?         @db.VarChar(4)
-  correlativo       Int?
-  codigoHash        String?         @map("codigo_hash") @db.VarChar(100)
-  estadoSunat       String?         @map("estado_sunat") @db.VarChar(255)
-  clienteNombre     String?         @map("cliente_nombre") @db.VarChar(255)
-  clienteDocumento  String?         @map("cliente_documento") @db.VarChar(20)
-  enlacePdfTicket   String?         @map("enlace_pdf_ticket") @db.VarChar(500)
-  enlacePdfA4       String?         @map("enlace_pdf_a4") @db.VarChar(500)
-  enlaceXmlSinFirmar String?        @map("enlace_xml_sin_firmar") @db.VarChar(500)
-  enlaceXmlFirmado  String?         @map("enlace_xml_firmado") @db.VarChar(500)
-  activo            Boolean         @default(true)
-  motivoAnulacion   String?         @map("motivo_anulacion") @db.VarChar(255)
-  anuladoPor        String?         @map("anulado_por") @db.VarChar(100)
-  anuladoAt         DateTime?       @map("anulado_at") @db.Timestamp(6)
-  creadoPor         String?         @map("creado_por") @db.VarChar(50)
-  fechaCreacion     DateTime?       @map("fecha_creacion") @db.Timestamp(6)
-  modificadoPor     String?         @map("modificado_por") @db.VarChar(50)
-  fechaModificacion DateTime?       @map("fecha_modificacion") @db.Timestamp(6)
+  id                 Int             @id @default(autoincrement())
+  empresaId          Int             @map("empresa_id")
+  sesionId           Int?            @map("sesion_id")
+  socioId            Int?            @map("socio_id")
+  fecha              DateTime        @default(now()) @db.Timestamp(6)
+  total              Decimal         @db.Decimal(10, 2)
+  totalEfectivo      Decimal         @default(0) @map("total_efectivo") @db.Decimal(10, 2)
+  metodoPago         MetodoPago?     @map("metodo_pago")
+  tipoComprobante    TipoComprobante @map("tipo_comprobante")
+  serie              String?         @db.VarChar(4)
+  correlativo        Int?
+  codigoHash         String?         @map("codigo_hash") @db.VarChar(100)
+  estadoSunat        String?         @map("estado_sunat") @db.VarChar(255)
+  clienteNombre      String?         @map("cliente_nombre") @db.VarChar(255)
+  clienteDocumento   String?         @map("cliente_documento") @db.VarChar(20)
+  enlacePdfTicket    String?         @map("enlace_pdf_ticket") @db.VarChar(500)
+  enlacePdfA4        String?         @map("enlace_pdf_a4") @db.VarChar(500)
+  enlaceXmlSinFirmar String?         @map("enlace_xml_sin_firmar") @db.VarChar(500)
+  enlaceXmlFirmado   String?         @map("enlace_xml_firmado") @db.VarChar(500)
+  activo             Boolean         @default(true)
+  motivoAnulacion    String?         @map("motivo_anulacion") @db.VarChar(255)
+  anuladoPor         String?         @map("anulado_por") @db.VarChar(100)
+  anuladoAt          DateTime?       @map("anulado_at") @db.Timestamp(6)
+  creadoPor          String?         @map("creado_por") @db.VarChar(50)
+  fechaCreacion      DateTime?       @map("fecha_creacion") @db.Timestamp(6)
+  modificadoPor      String?         @map("modificado_por") @db.VarChar(50)
+  fechaModificacion  DateTime?       @map("fecha_modificacion") @db.Timestamp(6)
 
-  sesion      SesionCaja?          @relation(fields: [sesionId], references: [id])
-  socio       Socio?               @relation(fields: [socioId], references: [id])
+  sesion      SesionCaja?         @relation(fields: [sesionId], references: [id])
+  socio       Socio?              @relation(fields: [socioId], references: [id])
   detalles    DetalleVenta[]
   pagosVenta  PagoVenta[]
   pago        Pago?
   anulaciones LogAnulacion[]
   solicitudes SolicitudProducto[]
+  empresa     Empresa             @relation(fields: [empresaId], references: [id])
 
   @@index([fecha])
-  @@index([serie, correlativo])
+  @@index([empresaId, serie, correlativo])
+  @@index([empresaId])
   @@map("ventas")
 }
 
@@ -338,6 +479,7 @@ enum EstadoSesion {
 
 model SesionCaja {
   id                 Int          @id @default(autoincrement())
+  empresaId          Int          @map("empresa_id")
   turno              String       @default("General") @db.VarChar(50)
   username           String       @db.VarChar(100)
   aperturaAt         DateTime     @default(now()) @map("apertura_at") @db.Timestamp(6)
@@ -354,7 +496,9 @@ model SesionCaja {
   movimientos MovimientoCaja[]
   ventas      Venta[]
   anulaciones LogAnulacion[]
+  empresa     Empresa          @relation(fields: [empresaId], references: [id])
 
+  @@index([empresaId])
   @@map("sesiones_caja")
 }
 
@@ -365,6 +509,7 @@ enum TipoMovimientoCaja {
 
 model MovimientoCaja {
   id            Int                @id @default(autoincrement())
+  empresaId     Int                @map("empresa_id")
   sesionId      Int                @map("sesion_id")
   tipo          TipoMovimientoCaja
   descripcion   String             @db.VarChar(255)
@@ -373,13 +518,16 @@ model MovimientoCaja {
   autorizadoPor String?            @map("autorizado_por") @db.VarChar(100)
   fecha         DateTime           @default(now()) @db.Timestamp(6)
 
-  sesion SesionCaja @relation(fields: [sesionId], references: [id])
+  sesion  SesionCaja @relation(fields: [sesionId], references: [id])
+  empresa Empresa    @relation(fields: [empresaId], references: [id])
 
+  @@index([empresaId])
   @@map("movimientos_caja")
 }
 
 model LogAnulacion {
   id                    Int      @id @default(autoincrement())
+  empresaId             Int      @map("empresa_id")
   ventaId               Int      @map("venta_id")
   sesionId              Int?     @map("sesion_id")
   motivo                String   @db.VarChar(500)
@@ -387,9 +535,11 @@ model LogAnulacion {
   montoDevueltoEfectivo Decimal  @default(0) @map("monto_devuelto_efectivo") @db.Decimal(10, 2)
   fecha                 DateTime @default(now()) @db.Timestamp(6)
 
-  venta  Venta       @relation(fields: [ventaId], references: [id])
-  sesion SesionCaja? @relation(fields: [sesionId], references: [id])
+  venta   Venta       @relation(fields: [ventaId], references: [id])
+  sesion  SesionCaja? @relation(fields: [sesionId], references: [id])
+  empresa Empresa     @relation(fields: [empresaId], references: [id])
 
+  @@index([empresaId])
   @@map("log_anulaciones")
 }
 
@@ -404,6 +554,7 @@ enum EstadoSolicitud {
 
 model SolicitudMembresia {
   id              Int             @id @default(autoincrement())
+  empresaId       Int             @map("empresa_id")
   dni             String          @db.VarChar(15)
   nombreCompleto  String          @map("nombre_completo") @db.VarChar(150)
   telefono        String?         @db.VarChar(15)
@@ -415,12 +566,15 @@ model SolicitudMembresia {
   fechaSolicitud  DateTime        @default(now()) @map("fecha_solicitud") @db.Timestamp(6)
 
   membresia Membresia @relation(fields: [membresiaId], references: [id])
+  empresa   Empresa   @relation(fields: [empresaId], references: [id])
 
+  @@index([empresaId])
   @@map("solicitudes_membresia")
 }
 
 model SolicitudProducto {
   id              Int             @id @default(autoincrement())
+  empresaId       Int             @map("empresa_id")
   dni             String          @db.VarChar(15)
   nombreCompleto  String          @map("nombre_completo") @db.VarChar(150)
   telefono        String?         @db.VarChar(15)
@@ -432,9 +586,11 @@ model SolicitudProducto {
   fechaSolicitud  DateTime        @default(now()) @map("fecha_solicitud") @db.Timestamp(6)
   ventaId         Int?            @map("venta_id")
 
-  venta Venta?                     @relation(fields: [ventaId], references: [id])
-  items DetalleSolicitudProducto[]
+  venta   Venta?                     @relation(fields: [ventaId], references: [id])
+  items   DetalleSolicitudProducto[]
+  empresa Empresa                    @relation(fields: [empresaId], references: [id])
 
+  @@index([empresaId])
   @@map("solicitudes_producto")
 }
 
@@ -452,14 +608,16 @@ model DetalleSolicitudProducto {
 }
 
 model ConfiguracionWeb {
-  id           Int     @id @default(autoincrement())
-  logoUrl      String? @map("logo_url") @db.VarChar(255)
-  yapeNumber   String? @map("yape_number") @db.VarChar(9)
-  yapeTitular  String? @map("yape_titular") @db.VarChar(255)
-  numeroCuenta String? @map("numero_cuenta") @db.VarChar(255)
+  id            Int     @id @default(autoincrement())
+  empresaId     Int     @unique @map("empresa_id")
+  logoUrl       String? @map("logo_url") @db.VarChar(255)
+  yapeNumber    String? @map("yape_number") @db.VarChar(9)
+  yapeTitular   String? @map("yape_titular") @db.VarChar(255)
+  numeroCuenta  String? @map("numero_cuenta") @db.VarChar(255)
   cuentaTitular String? @map("cuenta_titular") @db.VarChar(255)
-  yapeNombre   String? @map("yape_nombre") @db.VarChar(255)
-  cciNumber    String? @map("cci_number") @db.VarChar(255)
+  yapeNombre    String? @map("yape_nombre") @db.VarChar(255)
+  cciNumber     String? @map("cci_number") @db.VarChar(255)
+  empresa       Empresa @relation(fields: [empresaId], references: [id])
 
   @@map("configuracion_web")
 }
@@ -469,7 +627,8 @@ model ConfiguracionWeb {
 
 model CierreCajaLegacy {
   id                 Int       @id @default(autoincrement())
-  fecha              DateTime  @unique @db.Date
+  empresaId          Int       @map("empresa_id")
+  fecha              DateTime  @db.Date
   username           String    @db.VarChar(100)
   montoInicial       Decimal   @map("monto_inicial") @db.Decimal(10, 2)
   montoFinalEsperado Decimal?  @map("monto_final_esperado") @db.Decimal(10, 2)
@@ -480,27 +639,36 @@ model CierreCajaLegacy {
   createdAt          DateTime  @map("created_at") @db.Timestamp(6)
   closedAt           DateTime? @map("closed_at") @db.Timestamp(6)
   resumenJson        String?   @map("resumen_json") @db.Text
+  empresa            Empresa   @relation(fields: [empresaId], references: [id])
 
+  @@unique([empresaId, fecha])
+  @@index([empresaId])
   @@map("cierres_caja")
 }
 
 model EgresoLegacy {
   id          Int      @id @default(autoincrement())
+  empresaId   Int      @map("empresa_id")
   descripcion String   @db.VarChar(255)
   monto       Decimal  @db.Decimal(10, 2)
   fecha       DateTime @db.Timestamp(6)
   username    String   @db.VarChar(100)
+  empresa     Empresa  @relation(fields: [empresaId], references: [id])
 
+  @@index([empresaId])
   @@map("egresos")
 }
 
 model SliderWeb {
   id          Int     @id @default(autoincrement())
+  empresaId   Int     @map("empresa_id")
   imagenUrl   String  @map("imagen_url") @db.VarChar(255)
   titulo      String? @db.VarChar(255)
   descripcion String? @db.VarChar(500)
   enlaceUrl   String? @map("enlace_url") @db.VarChar(255)
   textoBoton  String? @map("texto_boton") @db.VarChar(255)
+  empresa     Empresa @relation(fields: [empresaId], references: [id])
 
+  @@index([empresaId])
   @@map("slider_web")
 }

@@ -12,8 +12,16 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   return (
     <AppShell
-      user={{ username: user.username, rol: user.rol, permisos: user.permisos }}
-      logoUrl={config?.logoUrl ?? null}
+      user={{ username: user.username, rol: user.rol, permisos: user.permisos, plataforma: user.plataforma }}
+      empresa={{
+        slug: user.empresa.slug,
+        nombre: user.empresa.nombre,
+        // El logo del catálogo tiene prioridad; si no hay, el de la empresa
+        logoUrl: config?.logoUrl ?? user.empresa.logoUrl,
+        ruc: user.empresa.ruc,
+        razonSocial: user.empresa.razonSocial,
+        direccion: user.empresa.direccion,
+      }}
       caja={caja ? { turno: caja.turno, username: caja.username } : null}
     >
       {children}

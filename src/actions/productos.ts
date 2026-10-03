@@ -9,6 +9,7 @@ import { nowLocal, parseISODate } from "@/lib/dates";
 import { round2 } from "@/lib/utils";
 import { PRODUCTO_MEMBRESIA } from "@/lib/constants";
 import { moverStock } from "@/server/inventario";
+import { empresaActual } from "@/lib/tenant";
 
 const id = z.coerce.number().int().positive();
 const txt = z
@@ -73,7 +74,7 @@ export async function crearProducto(input: ProductoInput) {
     await validarProducto(d);
     const producto = await prisma.$transaction(async (tx) => {
       const p = await tx.producto.create({
-        data: { ...toData(d), stock: 0, activo: true, creadoPor: user.username, fechaCreacion: nowLocal() },
+        data: { empresaId: await empresaActual(), ...toData(d), stock: 0, activo: true, creadoPor: user.username, fechaCreacion: nowLocal() },
         select: { id: true, nombre: true },
       });
       if (d.stockInicial && d.stockInicial > 0) {
@@ -187,7 +188,7 @@ export async function crearCategoria(nombre: string) {
     await requireUser("productos:crear");
     const n = categoriaNombre.parse(nombre);
     await validarCategoriaUnica(n);
-    const c = await prisma.categoriaProducto.create({ data: { nombre: n, activo: true } });
+    const c = await prisma.categoriaProducto.create({ data: { empresaId: await empresaActual(), nombre: n, activo: true } });
     revalidar();
     return c;
   });

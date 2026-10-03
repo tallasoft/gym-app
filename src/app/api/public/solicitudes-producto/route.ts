@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { crearSolicitudProducto } from "@/server/solicitudes";
-import { clienteSchema, errorResponse, readJson } from "../solicitud-schema";
+import { conEmpresaPublica } from "@/server/publico";
+import { clienteSchema, errorResponse, readJson, validarComprobante } from "../solicitud-schema";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,18 +27,22 @@ export async function POST(req: Request) {
   if (!rateLimit(`solicitud:${clientIp(req.headers)}`)) {
     return Response.json({ error: "Demasiadas solicitudes. Espera un minuto e intenta nuevamente." }, { status: 429 });
   }
-  try {
-    const d = schema.parse(await readJson(req));
-    // Consolidar ítems repetidos del mismo producto.
-    const map = new Map<number, number>();
-    for (const i of d.items) map.set(i.productoId, (map.get(i.productoId) ?? 0) + i.cantidad);
-    const items = [...map].map(([productoId, cantidad]) => ({ productoId, cantidad }));
-    if (items.some((i) => i.cantidad > 20)) {
-      return Response.json({ error: "La cantidad máxima por producto es 20." }, { status: 400 });
+  // La empresa (gimnasio) llega en ?empresa=<slug>
+  return conEmpresaPublica(req, async () => {
+    try {
+      const d = schema.parse(await readJson(req));
+      await validarComprobante(d.comprobanteUrl);
+      // Consolidar ítems repetidos del mismo producto.
+      const map = new Map<number, number>();
+      for (const i of d.items) map.set(i.productoId, (map.get(i.productoId) ?? 0) + i.cantidad);
+      const items = [...map].map(([productoId, cantidad]) => ({ productoId, cantidad }));
+      if (items.some((i) => i.cantidad > 20)) {
+        return Response.json({ error: "La cantidad máxima por producto es 20." }, { status: 400 });
+      }
+      const sol = await crearSolicitudProducto({ ...d, items });
+      return Response.json({ id: sol.id, codigo: `SOL-${sol.id}` }, { status: 201 });
+    } catch (e) {
+      return errorResponse(e);
     }
-    const sol = await crearSolicitudProducto({ ...d, items });
-    return Response.json({ id: sol.id, codigo: `SOL-${sol.id}` }, { status: 201 });
-  } catch (e) {
-    return errorResponse(e);
-  }
+  });
 }

@@ -1,16 +1,10 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
 import sharp from "sharp";
+import { guardarArchivo, URL_UPLOADS } from "./storage";
 
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const MAX_DIMENSION = 1200;
-
-/** Carpeta local donde se guardan las imágenes subidas. */
-export function uploadsDir() {
-  return path.join(process.cwd(), "uploads");
-}
 
 const EXT_PERMITIDAS = new Set(["jpg", "jpeg", "png", "gif", "webp"]);
 
@@ -43,7 +37,7 @@ export class UploadError extends Error {
  * Valida, redimensiona (máx. 1200 px) y re-codifica a WEBP una imagen subida.
  * Re-codificar elimina metadatos (EXIF/GPS) y cualquier contenido embebido.
  */
-export async function guardarImagen(file: File): Promise<{ url: string; name: string }> {
+export async function guardarImagen(file: File, carpeta: string): Promise<{ url: string; name: string }> {
   if (file.size === 0) throw new UploadError("El archivo está vacío.");
   if (file.size > MAX_UPLOAD_BYTES) throw new UploadError("La imagen no debe superar 5 MB.", 413);
 
@@ -64,15 +58,14 @@ export async function guardarImagen(file: File): Promise<{ url: string; name: st
     throw new UploadError("No se pudo procesar la imagen. Verifica que no esté dañada.", 422);
   }
 
-  const name = `img_${randomUUID()}.webp`;
-  const dir = uploadsDir();
-  await mkdir(dir, { recursive: true });
-  await writeFile(path.join(dir, name), output);
-  return { url: `/api/uploads/${name}`, name };
+  // Carpeta por empresa (empresas/<id>/…) para no mezclar archivos entre gimnasios
+  const name = `${carpeta}/img_${randomUUID()}.webp`;
+  await guardarArchivo(name, output, "image/webp"); // S3 o carpeta local (ver storage.ts)
+  return { url: `${URL_UPLOADS}${name}`, name };
 }
 
-/** Procesa un request multipart con el campo `file` y responde `{ url }`. */
-export async function handleUploadRequest(req: Request): Promise<Response> {
+/** Procesa un request multipart con el campo `file`, lo guarda en `carpeta` y responde `{ url }`. */
+export async function handleUploadRequest(req: Request, carpeta: string): Promise<Response> {
   let form: FormData;
   try {
     form = await req.formData();
@@ -84,7 +77,7 @@ export async function handleUploadRequest(req: Request): Promise<Response> {
     return Response.json({ error: "No se recibió ningún archivo." }, { status: 400 });
   }
   try {
-    const { url } = await guardarImagen(file);
+    const { url } = await guardarImagen(file, carpeta);
     return Response.json({ url });
   } catch (e) {
     if (e instanceof UploadError) return Response.json({ error: e.message }, { status: e.status });
