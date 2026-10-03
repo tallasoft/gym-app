@@ -19,7 +19,7 @@ import {
   sincronizarPlanes,
 } from "@/server/provision";
 import { verificarLimite } from "@/server/limites";
-import { reubicarEnEmpresa } from "@/server/storage";
+import { borrarCarpeta, carpetaEmpresa, reubicarEnEmpresa } from "@/server/storage";
 import { CLAVES_TIPOGRAFIA, COLOR_HEX_RE } from "@/lib/tipografias";
 
 // ───────────────────────────── Validación ─────────────────────────────
@@ -75,6 +75,8 @@ const credencial = (max: number) => z.string().trim().max(max).nullish();
 export const actualizarEmpresaSchema = z
   .object({
     ...datosEmpresa,
+    /** Cambiar el código cambia las URLs de login (usuario@código) y del catálogo */
+    slug: slugSchema.optional(),
     nombre: datosEmpresa.nombre.optional(),
     activo: z.boolean().optional(),
     motivoSuspension: textoOpcional(255),
@@ -353,8 +355,12 @@ export async function crearEmpresa(input: unknown, usuario: string) {
 
 export async function actualizarEmpresa(id: number, input: unknown, usuario: string) {
   const d = actualizarEmpresaSchema.parse(input);
-  const actual = await prismaBase.empresa.findUnique({ where: { id }, select: { id: true, activo: true } });
+  const actual = await prismaBase.empresa.findUnique({ where: { id }, select: { id: true, activo: true, slug: true } });
   if (!actual) fail("Empresa no encontrada.");
+  if (d.slug && d.slug !== actual.slug) {
+    const otra = await prismaBase.empresa.findUnique({ where: { slug: d.slug }, select: { nombre: true } });
+    if (otra) fail(`El código "${d.slug}" ya lo usa la empresa ${otra.nombre}.`);
+  }
 
   const { plan, mailFromName, facturacionRuc, facturacionApiKey, consultaApiToken, motivoSuspension, activo, colorPrimario, tipografia, ...datos } = d;
   const ahora = nowLocal();
@@ -419,6 +425,57 @@ export async function actualizarEmpresa(id: number, input: unknown, usuario: str
     }
   });
   return detalleEmpresa(id);
+}
+
+/**
+ * Elimina definitivamente una empresa y TODOS sus datos (socios, ventas, caja, productos, usuarios…)
+ * y sus archivos. Pensado para corregir altas por error: exige escribir el código de la empresa.
+ * El orden respeta las claves foráneas (primero los hijos).
+ */
+export async function eliminarEmpresa(id: number, input: unknown, usuario: string) {
+  const { confirmacion } = z.object({ confirmacion: z.string().trim() }).parse(input ?? {});
+  const empresa = await prismaBase.empresa.findUnique({ where: { id }, select: { id: true, slug: true, nombre: true } });
+  if (!empresa) fail("Empresa no encontrada.");
+  if (confirmacion !== empresa.slug) fail(`Para confirmar escribe el código de la empresa: ${empresa.slug}`);
+
+  const w = { where: { empresaId: id } };
+  await prismaBase.$transaction(
+    async (tx) => {
+      await tx.logAnulacion.deleteMany(w);
+      await tx.movimientoCaja.deleteMany(w);
+      await tx.movimientoInventario.deleteMany(w);
+      await tx.pago.deleteMany(w);
+      await tx.congelamiento.deleteMany(w);
+      await tx.asistencia.deleteMany(w);
+      await tx.solicitudProducto.deleteMany(w); // + detalles (cascade)
+      await tx.solicitudMembresia.deleteMany(w);
+      await tx.venta.deleteMany(w); // + detalles y pagos de venta (cascade)
+      await tx.sesionCaja.deleteMany(w);
+      await tx.suscripcion.deleteMany(w);
+      await tx.producto.deleteMany(w);
+      await tx.categoriaProducto.deleteMany(w);
+      await tx.membresia.deleteMany(w);
+      await tx.socio.deleteMany(w);
+      await tx.usuario.deleteMany(w);
+      await tx.rol.deleteMany(w); // + permisos del rol (cascade)
+      await tx.configuracionWeb.deleteMany(w);
+      await tx.sliderWeb.deleteMany(w);
+      await tx.cierreCajaLegacy.deleteMany(w);
+      await tx.egresoLegacy.deleteMany(w);
+      await tx.empresa.delete({ where: { id } }); // + integraciones, apariencia e historial (cascade)
+    },
+    { timeout: 120_000, maxWait: 10_000 },
+  );
+
+  // Archivos (logos, productos, comprobantes): si falla no revierte el borrado, solo se registra
+  let archivos = 0;
+  try {
+    archivos = await borrarCarpeta(carpetaEmpresa(id));
+  } catch (e) {
+    console.error(`[plataforma] no se pudieron borrar los archivos de la empresa ${id}`, e);
+  }
+  console.info(`[plataforma] empresa ${empresa.slug} (#${id}) eliminada por ${usuario}; ${archivos} archivos borrados`);
+  return { id, slug: empresa.slug, nombre: empresa.nombre, archivos };
 }
 
 export async function crearUsuarioAdmin(empresaId: number, input: unknown, usuario: string) {

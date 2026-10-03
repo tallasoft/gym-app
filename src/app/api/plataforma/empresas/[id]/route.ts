@@ -1,5 +1,5 @@
 import { handlerPlataforma, leerJson } from "@/server/plataforma/auth";
-import { actualizarEmpresa, detalleEmpresa } from "@/server/plataforma/empresas";
+import { actualizarEmpresa, detalleEmpresa, eliminarEmpresa } from "@/server/plataforma/empresas";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,4 +15,9 @@ export const GET = handlerPlataforma<Ctx>(async (_req, { params }) => {
 /** Actualiza datos, plan, credenciales o el estado (suspender / reactivar). */
 export const PATCH = handlerPlataforma<Ctx>(async (req, { params }, usuario) =>
   Response.json({ data: await actualizarEmpresa(Number((await params).id), await leerJson(req), usuario) }),
+);
+
+/** Elimina la empresa y todos sus datos y archivos. Body: { confirmacion: "<código de la empresa>" }. */
+export const DELETE = handlerPlataforma<Ctx>(async (req, { params }, usuario) =>
+  Response.json({ data: await eliminarEmpresa(Number((await params).id), await leerJson(req), usuario) }),
 );

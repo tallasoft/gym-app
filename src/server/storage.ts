@@ -15,7 +15,7 @@
  *
  * Sin "server-only" para poder usarlo desde los scripts de prisma/.
  */
-import { mkdir, readdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
@@ -180,6 +180,29 @@ export async function listarArchivosRaiz(): Promise<string[]> {
     } while (token);
   }
   return [...nombres];
+}
+
+/** Borra todos los archivos de una carpeta (ej. "empresas/3") en el bucket y en la carpeta local. */
+export async function borrarCarpeta(carpeta: string) {
+  if (!nombreValido(carpeta)) throw new Error(`Carpeta inválida: ${carpeta}`);
+  let borrados = 0;
+  if (s3Configurado()) {
+    const prefijo = clave(`${carpeta}/`);
+    let token: string | undefined;
+    do {
+      const res = await s3().send(
+        new ListObjectsV2Command({ Bucket: process.env.S3_BUCKET, Prefix: prefijo, ContinuationToken: token }),
+      );
+      for (const o of res.Contents ?? []) {
+        if (!o.Key) continue;
+        await s3().send(new DeleteObjectCommand({ Bucket: process.env.S3_BUCKET, Key: o.Key }));
+        borrados++;
+      }
+      token = res.IsTruncated ? res.NextContinuationToken : undefined;
+    } while (token);
+  }
+  await rm(path.join(uploadsDir(), ...carpeta.split("/")), { recursive: true, force: true });
+  return borrados;
 }
 
 const TIPOS: Record<string, string> = {
