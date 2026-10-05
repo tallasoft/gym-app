@@ -35,6 +35,10 @@ model Empresa {
   integraciones  EmpresaIntegraciones?
   apariencia     EmpresaApariencia?
   modulos        EmpresaModulo[]
+  // Cobranza de PUKIO a la empresa
+  suscripcion    EmpresaSuscripcion?
+  cobros         CobroPlataforma[]
+  cotizaciones   Cotizacion[]
   historialEstado EmpresaEstadoHistorial[]
 
   // Relaciones inversas (no son columnas: cada modelo es su propia tabla con empresa_id → empresas.id)
@@ -89,6 +93,7 @@ model PlanPlataforma {
   empresas        Empresa[]
   modulos         PlanModulo[]
   caracteristicas PlanCaracteristica[]
+  cotizaciones    Cotizacion[]
 
   @@map("planes_plataforma")
 }
@@ -133,6 +138,184 @@ model EmpresaModulo {
 
   @@id([empresaId, moduloCodigo])
   @@map("empresa_modulos")
+}
+
+// ───────────────────────────── Cobranza de la plataforma ─────────────────────────────
+// Lo que PUKIO cobra a cada gimnasio: mensualidades, implementación y servicios. Se gestiona
+// desde el panel central (Gym Manager › Cobranza). Montos en soles; IGV 18 %.
+
+/// Condiciones de cobro pactadas con la empresa (1:1). Genera una mensualidad por mes.
+model EmpresaSuscripcion {
+  empresaId         Int       @id @map("empresa_id")
+  /// Mensualidad pactada sin IGV (puede diferir del precio del plan)
+  precioMensual     Decimal   @map("precio_mensual") @db.Decimal(10, 2)
+  aplicaIgv         Boolean   @default(true) @map("aplica_igv")
+  /// Día del mes en que se emite la mensualidad (1-28)
+  diaCobro          Int       @default(1) @map("dia_cobro")
+  /// Días para pagar desde la emisión
+  diasCredito       Int       @default(5) @map("dias_credito")
+  /// Primer mes que se cobra
+  fechaInicio       DateTime  @map("fecha_inicio") @db.Date
+  activo            Boolean   @default(true)
+  notas             String?   @db.VarChar(255)
+  fechaModificacion DateTime? @map("fecha_modificacion") @db.Timestamp(6)
+
+  empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+
+  @@map("empresa_suscripciones")
+}
+
+enum ConceptoCobro {
+  MENSUALIDAD
+  IMPLEMENTACION
+  SERVICIO
+  OTRO
+}
+
+/// PAGADO cuando los pagos vigentes cubren el total. El estado vencido se calcula (PENDIENTE y fecha pasada).
+enum EstadoCobro {
+  PENDIENTE
+  PAGADO
+  ANULADO
+}
+
+enum MetodoPagoPlataforma {
+  TRANSFERENCIA
+  YAPE
+  PLIN
+  EFECTIVO
+  TARJETA
+  OTRO
+}
+
+/// Cargo emitido a una empresa. Las mensualidades son únicas por empresa y periodo.
+model CobroPlataforma {
+  id               Int           @id @default(autoincrement())
+  empresaId        Int           @map("empresa_id")
+  concepto         ConceptoCobro
+  /// Primer día del mes cobrado (solo mensualidades)
+  periodo          DateTime?     @db.Date
+  descripcion      String        @db.VarChar(255)
+  subtotal         Decimal       @db.Decimal(10, 2)
+  igv              Decimal       @db.Decimal(10, 2)
+  total            Decimal       @db.Decimal(10, 2)
+  fechaEmision     DateTime      @map("fecha_emision") @db.Date
+  fechaVencimiento DateTime      @map("fecha_vencimiento") @db.Date
+  estado           EstadoCobro   @default(PENDIENTE)
+  cotizacionId     Int?          @map("cotizacion_id")
+  creadoPor        String        @map("creado_por") @db.VarChar(100)
+  fechaCreacion    DateTime      @default(now()) @map("fecha_creacion") @db.Timestamp(6)
+
+  empresa    Empresa          @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  cotizacion Cotizacion?      @relation(fields: [cotizacionId], references: [id], onDelete: SetNull)
+  pagos      PagoPlataforma[]
+  eventos    CobroEvento[]
+
+  @@unique([empresaId, concepto, periodo])
+  @@index([estado, fechaVencimiento])
+  @@index([empresaId])
+  @@map("cobros_plataforma")
+}
+
+/// Pago recibido de un cobro (puede haber pagos parciales). Anular conserva el registro.
+model PagoPlataforma {
+  id            Int                  @id @default(autoincrement())
+  cobroId       Int                  @map("cobro_id")
+  fecha         DateTime             @db.Date
+  monto         Decimal              @db.Decimal(10, 2)
+  metodo        MetodoPagoPlataforma
+  /// N° de operación / voucher
+  referencia    String?              @db.VarChar(100)
+  notas         String?              @db.VarChar(255)
+  anulado       Boolean              @default(false)
+  registradoPor String               @map("registrado_por") @db.VarChar(100)
+  fechaRegistro DateTime             @default(now()) @map("fecha_registro") @db.Timestamp(6)
+
+  cobro CobroPlataforma @relation(fields: [cobroId], references: [id], onDelete: Cascade)
+
+  @@index([cobroId])
+  @@index([fecha])
+  @@map("pagos_plataforma")
+}
+
+/// Trazabilidad de cada cobro: emisión, pagos, anulaciones y cambios (quién y cuándo).
+model CobroEvento {
+  id      Int      @id @default(autoincrement())
+  cobroId Int      @map("cobro_id")
+  /// CREADO, PAGO, PAGO_ANULADO, ANULADO, VENCIMIENTO
+  tipo    String   @db.VarChar(30)
+  detalle String   @db.VarChar(255)
+  usuario String   @db.VarChar(100)
+  fecha   DateTime @default(now()) @db.Timestamp(6)
+
+  cobro CobroPlataforma @relation(fields: [cobroId], references: [id], onDelete: Cascade)
+
+  @@index([cobroId, fecha])
+  @@index([fecha])
+  @@map("cobro_eventos")
+}
+
+enum EstadoCotizacion {
+  BORRADOR
+  ENVIADA
+  ACEPTADA
+  RECHAZADA
+}
+
+enum TipoItemCotizacion {
+  /// Recurrente (se suma a la mensualidad)
+  MENSUAL
+  /// Pago único al inicio (implementación, capacitación, migración…)
+  UNICO
+}
+
+/// Cotización a un gimnasio (cliente actual o prospecto). Al aceptarla genera sus cobros.
+model Cotizacion {
+  id                         Int              @id @default(autoincrement())
+  /// COT-2026-001
+  numero                     String           @unique @db.VarChar(20)
+  fecha                      DateTime         @db.Date
+  validezDias                Int              @default(15) @map("validez_dias")
+  empresaId                  Int?             @map("empresa_id")
+  clienteNombre              String           @map("cliente_nombre") @db.VarChar(150)
+  clienteDocumento           String?          @map("cliente_documento") @db.VarChar(11)
+  contacto                   String?          @db.VarChar(150)
+  telefono                   String?          @db.VarChar(30)
+  email                      String?          @db.VarChar(150)
+  planId                     Int?             @map("plan_id")
+  aplicaIgv                  Boolean          @default(true) @map("aplica_igv")
+  /// La 1ra mensualidad se cobra junto con el pago inicial
+  primeraMensualidadAlInicio Boolean          @default(true) @map("primera_mensualidad_al_inicio")
+  descuentoMensualPct        Decimal          @default(0) @map("descuento_mensual_pct") @db.Decimal(5, 2)
+  descuentoUnicoPct          Decimal          @default(0) @map("descuento_unico_pct") @db.Decimal(5, 2)
+  estado                     EstadoCotizacion @default(BORRADOR)
+  notas                      String?          @db.VarChar(1000)
+  creadoPor                  String           @map("creado_por") @db.VarChar(100)
+  fechaCreacion              DateTime         @default(now()) @map("fecha_creacion") @db.Timestamp(6)
+  fechaModificacion          DateTime?        @map("fecha_modificacion") @db.Timestamp(6)
+
+  empresa Empresa?          @relation(fields: [empresaId], references: [id], onDelete: SetNull)
+  plan    PlanPlataforma?   @relation(fields: [planId], references: [id], onDelete: SetNull)
+  items   CotizacionItem[]
+  cobros  CobroPlataforma[]
+
+  @@index([estado])
+  @@map("cotizaciones")
+}
+
+model CotizacionItem {
+  id             Int                @id @default(autoincrement())
+  cotizacionId   Int                @map("cotizacion_id")
+  tipo           TipoItemCotizacion
+  descripcion    String             @db.VarChar(255)
+  cantidad       Int                @default(1)
+  precioUnitario Decimal            @map("precio_unitario") @db.Decimal(10, 2)
+  orden          Int                @default(0)
+
+  cotizacion Cotizacion @relation(fields: [cotizacionId], references: [id], onDelete: Cascade)
+
+  @@index([cotizacionId, orden])
+  @@map("cotizacion_items")
 }
 
 /// Lo que incluye un plan, en el orden en que se muestra (cotizaciones y panel).

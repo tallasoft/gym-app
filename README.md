@@ -215,6 +215,7 @@ Desde esta versión el esquema se versiona con `prisma/migrations`:
 | `3_empresa_apariencia` | Tabla `empresa_apariencia` (color principal y tipografía por empresa) |
 | `4_sincronizar_logo` | Copia el logo del catálogo (`configuracion_web`) a la empresa |
 | `5_planes_modulos` | Detalle de planes (implementación, consultas, soporte, características) y módulos por plan / por empresa. Las empresas existentes conservan todos los módulos |
+| `6_cobranza_plataforma` | Cobranza de PUKIO a los gimnasios: suscripciones, cobros, pagos, trazabilidad y cotizaciones |
 
 La CLI de Prisma y el seed leen `.env.local` antes que `.env` (igual que `next dev`), así que actúan sobre la BD
 de desarrollo. Si el código se actualiza y la BD no, verás `P2022 ColumnNotFound`: aplica las migraciones pendientes.
@@ -261,6 +262,24 @@ credenciales SUNAT, gestionar sus administradores, suspender/reactivar, ver mét
   - `CONSULTAS`: sin él, `/api/consultas/*` responde 403 (los datos se escriben a mano).
   - `CATALOGO`: sin él, el catálogo público y las solicitudes online no están disponibles.
   - `CORREOS`: sin él, no se envían correos automáticos.
+- **Cobranza (lo que PUKIO cobra a cada gimnasio)**, en el panel › Gym Manager › Cobranza:
+  - `empresa_suscripciones`: mensualidad pactada (sin IGV), IGV, día de cobro, días de crédito e inicio.
+  - `cobros_plataforma`: mensualidades (únicas por empresa y mes, se emiten solas al consultar la cobranza
+    y en el cron diario), implementación y servicios. `pagos_plataforma`: pagos parciales o totales
+    (anular conserva el registro). `cobro_eventos`: trazabilidad de cada cobro (quién y cuándo).
+  - `cotizaciones` + `cotizacion_items`: mismo cálculo que el cotizador en Excel (pago inicial, mensualidad,
+    IGV, descuentos y total del primer año). Al aceptarla se configura la suscripción, se emite el pago
+    inicial y la 1ra mensualidad.
+
+  | Método y ruta | Uso |
+  | --- | --- |
+  | `GET cobranza/resumen` | Dashboard: cobrado, MRR, por cobrar, vencido, 12 meses, próximos y actividad |
+  | `GET / POST cobranza/cobros` · `POST cobranza/cobros/generar` | Listar / cobro manual / emitir mensualidades de un mes |
+  | `GET / PATCH cobranza/cobros/:id` | Detalle con pagos y trazabilidad / cambiar vencimiento o anular |
+  | `POST cobranza/cobros/:id/pagos` · `PATCH …/pagos/:pagoId` | Registrar pago / anular pago |
+  | `GET / PATCH empresas/:id/suscripcion` | Cobro mensual de la empresa |
+  | `GET / POST cotizaciones` · `GET / PATCH / DELETE cotizaciones/:id` · `POST cotizaciones/:id/aceptar` | Cotizaciones |
+
 - **Límites del plan:** al crear o reactivar socios (también al aprobar solicitudes online) y usuarios, se
   verifica `maxSocios` / `maxUsuarios` del plan de la empresa; si se alcanza, la operación se rechaza con un
   mensaje claro. Bajar un límite no borra datos: solo impide agregar más.
