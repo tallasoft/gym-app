@@ -216,6 +216,25 @@ Desde esta versión el esquema se versiona con `prisma/migrations`:
 | `4_sincronizar_logo` | Copia el logo del catálogo (`configuracion_web`) a la empresa |
 | `5_planes_modulos` | Detalle de planes (implementación, consultas, soporte, características) y módulos por plan / por empresa. Las empresas existentes conservan todos los módulos |
 | `6_cobranza_plataforma` | Cobranza de PUKIO a los gimnasios: suscripciones, cobros, pagos, trazabilidad y cotizaciones |
+| `7_historial_estado_utc` | El historial de suspensiones/reactivaciones pasa a guardar la hora real (UTC) |
+| `8_esquemas_por_dominio` | Mueve tablas y enums de `public` a esquemas por dominio (ver abajo) |
+
+#### Esquemas de la BD
+
+Cada tabla vive en el esquema de su dominio (`@@schema` en `prisma/schema.prisma`); `public` solo guarda `_prisma_migrations`.
+
+| Esquema | Tablas |
+| --- | --- |
+| `plataforma` | empresas, planes, módulos, características, apariencia, integraciones, historial de estado |
+| `cobranza` | suscripciones de los gimnasios, cobros, pagos, eventos (trazabilidad), cotizaciones |
+| `seguridad` | usuarios, roles, permisos |
+| `membresias` | socios, membresías, suscripciones, congelamientos, pagos, asistencias |
+| `inventario` | categorías, productos, movimientos de inventario |
+| `ventas` | ventas, detalle, pagos de venta |
+| `caja` | sesiones y movimientos de caja, anulaciones, cierres y egresos heredados |
+| `web` | configuración del catálogo, slider, solicitudes de membresía y de productos |
+
+Una tabla nueva debe declarar su `@@schema(...)`. En SQL manual usa el nombre calificado (`plataforma.empresas`).
 
 La CLI de Prisma y el seed leen `.env.local` antes que `.env` (igual que `next dev`), así que actúan sobre la BD
 de desarrollo. Si el código se actualiza y la BD no, verás `P2022 ColumnNotFound`: aplica las migraciones pendientes.

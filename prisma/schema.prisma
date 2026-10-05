@@ -8,6 +8,8 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+  // Esquemas por dominio (public queda solo para _prisma_migrations)
+  schemas  = ["plataforma", "cobranza", "seguridad", "membresias", "inventario", "ventas", "caja", "web"]
 }
 
 // ───────────────────────────── Multiempresa ─────────────────────────────
@@ -31,14 +33,14 @@ model Empresa {
   fechaCreacion     DateTime  @default(now()) @map("fecha_creacion") @db.Timestamp(6)
   fechaModificacion DateTime? @map("fecha_modificacion") @db.Timestamp(6)
 
-  plan           PlanPlataforma          @relation(fields: [planId], references: [id])
-  integraciones  EmpresaIntegraciones?
-  apariencia     EmpresaApariencia?
-  modulos        EmpresaModulo[]
+  plan            PlanPlataforma           @relation(fields: [planId], references: [id])
+  integraciones   EmpresaIntegraciones?
+  apariencia      EmpresaApariencia?
+  modulos         EmpresaModulo[]
   // Cobranza de PUKIO a la empresa
-  suscripcion    EmpresaSuscripcion?
-  cobros         CobroPlataforma[]
-  cotizaciones   Cotizacion[]
+  suscripcion     EmpresaSuscripcion?
+  cobros          CobroPlataforma[]
+  cotizaciones    Cotizacion[]
   historialEstado EmpresaEstadoHistorial[]
 
   // Relaciones inversas (no son columnas: cada modelo es su propia tabla con empresa_id → empresas.id)
@@ -66,29 +68,30 @@ model Empresa {
 
   @@index([planId])
   @@map("empresas")
+  @@schema("plataforma")
 }
 
 /// Catálogo de planes de la plataforma (lo que paga cada gimnasio por usar el sistema).
 model PlanPlataforma {
-  id                   Int      @id @default(autoincrement())
-  codigo               String   @unique @db.VarChar(30)
-  nombre               String   @db.VarChar(100)
-  descripcion          String?  @db.VarChar(255)
+  id                   Int     @id @default(autoincrement())
+  codigo               String  @unique @db.VarChar(30)
+  nombre               String  @db.VarChar(100)
+  descripcion          String? @db.VarChar(255)
   /// Mensualidad al cliente (sin IGV)
-  precioMensual        Decimal  @default(0) @map("precio_mensual") @db.Decimal(10, 2)
+  precioMensual        Decimal @default(0) @map("precio_mensual") @db.Decimal(10, 2)
   /// Pago único de implementación / puesta en marcha (sin IGV)
-  precioImplementacion Decimal  @default(0) @map("precio_implementacion") @db.Decimal(10, 2)
+  precioImplementacion Decimal @default(0) @map("precio_implementacion") @db.Decimal(10, 2)
   /// Límites del plan (null = ilimitado)
-  maxSocios            Int?     @map("max_socios")
-  maxUsuarios          Int?     @map("max_usuarios")
+  maxSocios            Int?    @map("max_socios")
+  maxUsuarios          Int?    @map("max_usuarios")
   /// Consultas DNI/RUC incluidas por mes (referencial, null = sin tope definido)
-  consultasMes         Int?     @map("consultas_mes")
+  consultasMes         Int?    @map("consultas_mes")
   /// Nivel de soporte (ej. "Prioritario por WhatsApp / ticket")
-  soporte              String?  @db.VarChar(150)
+  soporte              String? @db.VarChar(150)
   /// Plan recomendado (se resalta en el panel)
-  destacado            Boolean  @default(false)
-  orden                Int      @default(0)
-  activo               Boolean  @default(true)
+  destacado            Boolean @default(false)
+  orden                Int     @default(0)
+  activo               Boolean @default(true)
 
   empresas        Empresa[]
   modulos         PlanModulo[]
@@ -96,6 +99,7 @@ model PlanPlataforma {
   cotizaciones    Cotizacion[]
 
   @@map("planes_plataforma")
+  @@schema("plataforma")
 }
 
 /// Módulos opcionales de la plataforma (FACTURACION, CONSULTAS, CATALOGO, CORREOS). Ver src/lib/modulos.ts.
@@ -109,6 +113,7 @@ model ModuloPlataforma {
   empresas EmpresaModulo[]
 
   @@map("modulos_plataforma")
+  @@schema("plataforma")
 }
 
 /// Módulos incluidos en cada plan (N:M).
@@ -121,6 +126,7 @@ model PlanModulo {
 
   @@id([planId, moduloCodigo])
   @@map("plan_modulos")
+  @@schema("plataforma")
 }
 
 /// Ajuste de un módulo para una empresa concreta: activo=true lo agrega aunque su plan no lo
@@ -138,6 +144,7 @@ model EmpresaModulo {
 
   @@id([empresaId, moduloCodigo])
   @@map("empresa_modulos")
+  @@schema("plataforma")
 }
 
 // ───────────────────────────── Cobranza de la plataforma ─────────────────────────────
@@ -163,6 +170,7 @@ model EmpresaSuscripcion {
   empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
 
   @@map("empresa_suscripciones")
+  @@schema("cobranza")
 }
 
 enum ConceptoCobro {
@@ -170,6 +178,8 @@ enum ConceptoCobro {
   IMPLEMENTACION
   SERVICIO
   OTRO
+
+  @@schema("cobranza")
 }
 
 /// PAGADO cuando los pagos vigentes cubren el total. El estado vencido se calcula (PENDIENTE y fecha pasada).
@@ -177,6 +187,8 @@ enum EstadoCobro {
   PENDIENTE
   PAGADO
   ANULADO
+
+  @@schema("cobranza")
 }
 
 enum MetodoPagoPlataforma {
@@ -186,6 +198,8 @@ enum MetodoPagoPlataforma {
   EFECTIVO
   TARJETA
   OTRO
+
+  @@schema("cobranza")
 }
 
 /// Cargo emitido a una empresa. Las mensualidades son únicas por empresa y periodo.
@@ -215,6 +229,7 @@ model CobroPlataforma {
   @@index([estado, fechaVencimiento])
   @@index([empresaId])
   @@map("cobros_plataforma")
+  @@schema("cobranza")
 }
 
 /// Pago recibido de un cobro (puede haber pagos parciales). Anular conserva el registro.
@@ -236,6 +251,7 @@ model PagoPlataforma {
   @@index([cobroId])
   @@index([fecha])
   @@map("pagos_plataforma")
+  @@schema("cobranza")
 }
 
 /// Trazabilidad de cada cobro: emisión, pagos, anulaciones y cambios (quién y cuándo).
@@ -253,6 +269,7 @@ model CobroEvento {
   @@index([cobroId, fecha])
   @@index([fecha])
   @@map("cobro_eventos")
+  @@schema("cobranza")
 }
 
 enum EstadoCotizacion {
@@ -260,6 +277,8 @@ enum EstadoCotizacion {
   ENVIADA
   ACEPTADA
   RECHAZADA
+
+  @@schema("cobranza")
 }
 
 enum TipoItemCotizacion {
@@ -267,6 +286,8 @@ enum TipoItemCotizacion {
   MENSUAL
   /// Pago único al inicio (implementación, capacitación, migración…)
   UNICO
+
+  @@schema("cobranza")
 }
 
 /// Cotización a un gimnasio (cliente actual o prospecto). Al aceptarla genera sus cobros.
@@ -301,6 +322,7 @@ model Cotizacion {
 
   @@index([estado])
   @@map("cotizaciones")
+  @@schema("cobranza")
 }
 
 model CotizacionItem {
@@ -316,6 +338,7 @@ model CotizacionItem {
 
   @@index([cotizacionId, orden])
   @@map("cotizacion_items")
+  @@schema("cobranza")
 }
 
 /// Lo que incluye un plan, en el orden en que se muestra (cotizaciones y panel).
@@ -329,6 +352,7 @@ model PlanCaracteristica {
 
   @@index([planId, orden])
   @@map("plan_caracteristicas")
+  @@schema("plataforma")
 }
 
 /// Marca visual de la empresa (1:1): color principal y tipografía de su panel, login y catálogo.
@@ -344,6 +368,7 @@ model EmpresaApariencia {
   empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
 
   @@map("empresa_apariencia")
+  @@schema("plataforma")
 }
 
 /// Credenciales de integraciones externas de la empresa (1:1). Si un campo está vacío
@@ -359,6 +384,7 @@ model EmpresaIntegraciones {
   empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
 
   @@map("empresa_integraciones")
+  @@schema("plataforma")
 }
 
 /// Auditoría de suspensiones y reactivaciones de una empresa.
@@ -374,6 +400,7 @@ model EmpresaEstadoHistorial {
 
   @@index([empresaId, fecha])
   @@map("empresa_estado_historial")
+  @@schema("plataforma")
 }
 
 // ───────────────────────────── Seguridad ─────────────────────────────
@@ -398,6 +425,7 @@ model Usuario {
   @@unique([empresaId, username])
   @@index([empresaId])
   @@map("usuarios")
+  @@schema("seguridad")
 }
 
 model Rol {
@@ -414,6 +442,7 @@ model Rol {
   @@unique([empresaId, nombre])
   @@index([empresaId])
   @@map("roles")
+  @@schema("seguridad")
 }
 
 model Permiso {
@@ -426,6 +455,7 @@ model Permiso {
   roles RolPermiso[]
 
   @@map("permisos")
+  @@schema("seguridad")
 }
 
 model RolPermiso {
@@ -437,6 +467,7 @@ model RolPermiso {
 
   @@id([rolId, permisoId])
   @@map("rol_permiso")
+  @@schema("seguridad")
 }
 
 // ───────────────────────────── Socios y planes ─────────────────────────────
@@ -444,6 +475,8 @@ model RolPermiso {
 enum EstadoSocio {
   ACTIVO
   INACTIVO
+
+  @@schema("membresias")
 }
 
 model Socio {
@@ -472,11 +505,14 @@ model Socio {
   @@unique([empresaId, ruc])
   @@index([empresaId])
   @@map("socios")
+  @@schema("membresias")
 }
 
 enum EstadoMembresia {
   DISPONIBLE
   OCULTO
+
+  @@schema("membresias")
 }
 
 model Membresia {
@@ -504,12 +540,15 @@ model Membresia {
   @@unique([empresaId, nombre])
   @@index([empresaId])
   @@map("membresias")
+  @@schema("membresias")
 }
 
 enum EstadoPago {
   PAGADO
   PENDIENTE
   VENCIDO
+
+  @@schema("membresias")
 }
 
 model Suscripcion {
@@ -536,6 +575,7 @@ model Suscripcion {
   @@index([socioId])
   @@index([empresaId])
   @@map("suscripciones")
+  @@schema("membresias")
 }
 
 model Congelamiento {
@@ -551,6 +591,7 @@ model Congelamiento {
 
   @@index([empresaId])
   @@map("congelamientos")
+  @@schema("membresias")
 }
 
 enum MetodoPago {
@@ -558,6 +599,8 @@ enum MetodoPago {
   TARJETA
   TRANSFERENCIA
   YAPE_PLIN
+
+  @@schema("caja")
 }
 
 model Pago {
@@ -576,6 +619,7 @@ model Pago {
 
   @@index([empresaId])
   @@map("pagos")
+  @@schema("membresias")
 }
 
 model Asistencia {
@@ -590,6 +634,7 @@ model Asistencia {
   @@index([fechaHoraIngreso])
   @@index([empresaId])
   @@map("asistencias")
+  @@schema("membresias")
 }
 
 // ───────────────────────────── Productos e inventario ─────────────────────────────
@@ -606,6 +651,7 @@ model CategoriaProducto {
   @@unique([empresaId, nombre])
   @@index([empresaId])
   @@map("categorias_producto")
+  @@schema("inventario")
 }
 
 model Producto {
@@ -633,12 +679,15 @@ model Producto {
 
   @@index([empresaId])
   @@map("productos")
+  @@schema("inventario")
 }
 
 enum TipoMovimientoInventario {
   ENTRADA
   SALIDA
   AJUSTE
+
+  @@schema("inventario")
 }
 
 model MovimientoInventario {
@@ -658,6 +707,7 @@ model MovimientoInventario {
 
   @@index([empresaId])
   @@map("movimientos_inventario")
+  @@schema("inventario")
 }
 
 // ───────────────────────────── Ventas y caja ─────────────────────────────
@@ -666,6 +716,8 @@ enum TipoComprobante {
   BOLETA
   FACTURA
   NOTA_VENTA
+
+  @@schema("ventas")
 }
 
 model Venta {
@@ -710,6 +762,7 @@ model Venta {
   @@index([empresaId, serie, correlativo])
   @@index([empresaId])
   @@map("ventas")
+  @@schema("ventas")
 }
 
 model DetalleVenta {
@@ -724,6 +777,7 @@ model DetalleVenta {
   producto Producto @relation(fields: [productoId], references: [id])
 
   @@map("detalle_ventas")
+  @@schema("ventas")
 }
 
 model PagoVenta {
@@ -735,6 +789,7 @@ model PagoVenta {
   venta Venta @relation(fields: [ventaId], references: [id], onDelete: Cascade)
 
   @@map("pagos_venta")
+  @@schema("ventas")
 }
 
 enum EstadoSesion {
@@ -742,6 +797,8 @@ enum EstadoSesion {
   CUADRADA
   FALTANTE
   SOBRANTE
+
+  @@schema("caja")
 }
 
 model SesionCaja {
@@ -767,11 +824,14 @@ model SesionCaja {
 
   @@index([empresaId])
   @@map("sesiones_caja")
+  @@schema("caja")
 }
 
 enum TipoMovimientoCaja {
   EGRESO
   RETIRO_FONDOS
+
+  @@schema("caja")
 }
 
 model MovimientoCaja {
@@ -790,6 +850,7 @@ model MovimientoCaja {
 
   @@index([empresaId])
   @@map("movimientos_caja")
+  @@schema("caja")
 }
 
 model LogAnulacion {
@@ -808,6 +869,7 @@ model LogAnulacion {
 
   @@index([empresaId])
   @@map("log_anulaciones")
+  @@schema("caja")
 }
 
 // ───────────────────────────── Catálogo web / solicitudes online ─────────────────────────────
@@ -817,6 +879,8 @@ enum EstadoSolicitud {
   APROBADA
   RECHAZADA
   ENTREGADO
+
+  @@schema("web")
 }
 
 model SolicitudMembresia {
@@ -837,6 +901,7 @@ model SolicitudMembresia {
 
   @@index([empresaId])
   @@map("solicitudes_membresia")
+  @@schema("web")
 }
 
 model SolicitudProducto {
@@ -859,6 +924,7 @@ model SolicitudProducto {
 
   @@index([empresaId])
   @@map("solicitudes_producto")
+  @@schema("web")
 }
 
 model DetalleSolicitudProducto {
@@ -872,6 +938,7 @@ model DetalleSolicitudProducto {
   solicitud SolicitudProducto? @relation(fields: [solicitudProductoId], references: [id], onDelete: Cascade)
 
   @@map("detalle_solicitud_producto")
+  @@schema("web")
 }
 
 model ConfiguracionWeb {
@@ -887,6 +954,7 @@ model ConfiguracionWeb {
   empresa       Empresa @relation(fields: [empresaId], references: [id])
 
   @@map("configuracion_web")
+  @@schema("web")
 }
 
 // ───────────────────────────── Tablas históricas del sistema anterior ─────────────────────────────
@@ -911,6 +979,7 @@ model CierreCajaLegacy {
   @@unique([empresaId, fecha])
   @@index([empresaId])
   @@map("cierres_caja")
+  @@schema("caja")
 }
 
 model EgresoLegacy {
@@ -924,6 +993,7 @@ model EgresoLegacy {
 
   @@index([empresaId])
   @@map("egresos")
+  @@schema("caja")
 }
 
 model SliderWeb {
@@ -938,4 +1008,5 @@ model SliderWeb {
 
   @@index([empresaId])
   @@map("slider_web")
+  @@schema("web")
 }

@@ -81,6 +81,8 @@ async function main() {
   });
   const pg = new Client({ connectionString: destino });
   await pg.connect();
+  // Las tablas viven en esquemas por dominio (migración 8): se resuelven por search_path
+  await pg.query("SET search_path TO plataforma, cobranza, seguridad, membresias, inventario, ventas, caja, web, public");
 
   try {
     const [{ db }] = await my.query<{ db: string }[]>("SELECT DATABASE() AS db");
@@ -113,7 +115,7 @@ async function main() {
       const colsPg = new Map<string, string>(
         (
           await pg.query<{ c: string; tipo: string }>(
-            "SELECT column_name AS c, data_type AS tipo FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1",
+            "SELECT column_name AS c, data_type AS tipo FROM information_schema.columns WHERE table_schema = ANY (current_schemas(false)) AND table_name = $1",
             [tabla],
           )
         ).rows.map((r) => [r.c, r.tipo]),
