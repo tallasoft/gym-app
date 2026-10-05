@@ -12,6 +12,12 @@
 const LIMA_OFFSET_MS = 5 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * Marca de tiempo real (UTC) para las tablas de la plataforma (empresas, historial, cobranza):
+ * solo las lee el panel central, que las muestra en la hora del navegador.
+ */
+export const ahoraUtc = () => new Date();
+
 /** "Ahora" en hora de pared de Lima, representado en UTC (para columnas DATETIME). */
 export function nowLocal(): Date {
   return new Date(Date.now() - LIMA_OFFSET_MS);

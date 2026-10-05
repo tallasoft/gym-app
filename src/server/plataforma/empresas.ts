@@ -5,7 +5,7 @@ import { SignJWT, jwtVerify } from "jose";
 import { z } from "zod";
 import { prismaBase } from "@/lib/prisma";
 import { fail } from "@/lib/action";
-import { addDays, nowLocal, today } from "@/lib/dates";
+import { addDays, ahoraUtc, nowLocal, today } from "@/lib/dates";
 import { num } from "@/lib/serialize";
 import { round2 } from "@/lib/utils";
 import { ROL_ADMIN } from "@/lib/permissions";
@@ -388,9 +388,9 @@ export async function crearEmpresa(input: unknown, usuario: string) {
         email: d.email ?? null,
         logoUrl: d.logoUrl,
         planId: plan,
-        fechaCreacion: nowLocal(),
+        fechaCreacion: ahoraUtc(),
         integraciones: { create: { mailFromName: d.mailFromName } },
-        historialEstado: { create: { activo: true, motivo: "Alta de la empresa", usuario: usuario.slice(0, 100), fecha: nowLocal() } },
+        historialEstado: { create: { activo: true, motivo: "Alta de la empresa", usuario: usuario.slice(0, 100), fecha: ahoraUtc() } },
       },
     });
     await inicializarEmpresa(tx, e.id, usuario);
@@ -425,7 +425,8 @@ export async function actualizarEmpresa(id: number, input: unknown, usuario: str
     modulos,
     ...datos
   } = d;
-  const ahora = nowLocal();
+  // Tablas de la plataforma: hora real (UTC), el panel la muestra en la hora del navegador
+  const ahora = ahoraUtc();
   const cambiaEstado = activo !== undefined && activo !== actual.activo;
   if (cambiaEstado && activo === false && !motivoSuspension) fail("Indica el motivo de la suspensión.");
 

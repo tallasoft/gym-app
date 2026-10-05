@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { prismaBase } from "@/lib/prisma";
 import { fail } from "@/lib/action";
-import { addDays, parseISODate, toISODate, today } from "@/lib/dates";
+import { addDays, ahoraUtc, parseISODate, toISODate, today } from "@/lib/dates";
 import { num } from "@/lib/serialize";
 import { round2 } from "@/lib/utils";
 import type { Prisma } from "@/generated/prisma/client";
@@ -16,13 +16,6 @@ import type { Prisma } from "@/generated/prisma/client";
  */
 
 export const IGV = 0.18;
-
-/**
- * Marca de tiempo real (UTC) para las tablas de la plataforma: solo las lee el panel central,
- * que las muestra en la hora del navegador (a diferencia de las tablas del gimnasio, que guardan
- * la hora de Lima "naive", ver lib/dates.ts).
- */
-export const ahoraUtc = () => new Date();
 
 type Tx = Prisma.TransactionClient;
 
