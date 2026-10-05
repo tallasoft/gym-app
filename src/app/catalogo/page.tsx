@@ -3,17 +3,21 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowRight, Building2, Dumbbell, MapPin } from "lucide-react";
 import { prismaBase } from "@/lib/prisma";
+import { tieneModulo } from "@/server/modulos";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: { absolute: "Gimnasios · Tienda y planes" } };
 
 /** Directorio de gimnasios. Si solo hay uno, se va directo a su catálogo. */
 export default async function CatalogosPage() {
-  const empresas = await prismaBase.empresa.findMany({
+  const activas = await prismaBase.empresa.findMany({
     where: { activo: true },
     orderBy: { nombre: "asc" },
-    select: { slug: true, nombre: true, logoUrl: true, direccion: true },
+    select: { id: true, slug: true, nombre: true, logoUrl: true, direccion: true },
   });
+  // Solo gimnasios cuyo plan incluye la tienda online
+  const conCatalogo = await Promise.all(activas.map((e) => tieneModulo("CATALOGO", e.id)));
+  const empresas = activas.filter((_, i) => conCatalogo[i]);
   if (empresas.length === 1) redirect(`/catalogo/${empresas[0].slug}`);
 
   return (

@@ -34,6 +34,7 @@ model Empresa {
   plan           PlanPlataforma          @relation(fields: [planId], references: [id])
   integraciones  EmpresaIntegraciones?
   apariencia     EmpresaApariencia?
+  modulos        EmpresaModulo[]
   historialEstado EmpresaEstadoHistorial[]
 
   // Relaciones inversas (no son columnas: cada modelo es su propia tabla con empresa_id → empresas.id)
@@ -65,19 +66,86 @@ model Empresa {
 
 /// Catálogo de planes de la plataforma (lo que paga cada gimnasio por usar el sistema).
 model PlanPlataforma {
-  id            Int      @id @default(autoincrement())
-  codigo        String   @unique @db.VarChar(30)
-  nombre        String   @db.VarChar(100)
-  descripcion   String?  @db.VarChar(255)
-  precioMensual Decimal  @default(0) @map("precio_mensual") @db.Decimal(10, 2)
+  id                   Int      @id @default(autoincrement())
+  codigo               String   @unique @db.VarChar(30)
+  nombre               String   @db.VarChar(100)
+  descripcion          String?  @db.VarChar(255)
+  /// Mensualidad al cliente (sin IGV)
+  precioMensual        Decimal  @default(0) @map("precio_mensual") @db.Decimal(10, 2)
+  /// Pago único de implementación / puesta en marcha (sin IGV)
+  precioImplementacion Decimal  @default(0) @map("precio_implementacion") @db.Decimal(10, 2)
   /// Límites del plan (null = ilimitado)
-  maxSocios     Int?     @map("max_socios")
-  maxUsuarios   Int?     @map("max_usuarios")
-  activo        Boolean  @default(true)
+  maxSocios            Int?     @map("max_socios")
+  maxUsuarios          Int?     @map("max_usuarios")
+  /// Consultas DNI/RUC incluidas por mes (referencial, null = sin tope definido)
+  consultasMes         Int?     @map("consultas_mes")
+  /// Nivel de soporte (ej. "Prioritario por WhatsApp / ticket")
+  soporte              String?  @db.VarChar(150)
+  /// Plan recomendado (se resalta en el panel)
+  destacado            Boolean  @default(false)
+  orden                Int      @default(0)
+  activo               Boolean  @default(true)
 
-  empresas Empresa[]
+  empresas        Empresa[]
+  modulos         PlanModulo[]
+  caracteristicas PlanCaracteristica[]
 
   @@map("planes_plataforma")
+}
+
+/// Módulos opcionales de la plataforma (FACTURACION, CONSULTAS, CATALOGO, CORREOS). Ver src/lib/modulos.ts.
+model ModuloPlataforma {
+  codigo      String  @id @db.VarChar(30)
+  nombre      String  @db.VarChar(100)
+  descripcion String? @db.VarChar(255)
+  orden       Int     @default(0)
+
+  planes   PlanModulo[]
+  empresas EmpresaModulo[]
+
+  @@map("modulos_plataforma")
+}
+
+/// Módulos incluidos en cada plan (N:M).
+model PlanModulo {
+  planId       Int    @map("plan_id")
+  moduloCodigo String @map("modulo_codigo") @db.VarChar(30)
+
+  plan   PlanPlataforma   @relation(fields: [planId], references: [id], onDelete: Cascade)
+  modulo ModuloPlataforma @relation(fields: [moduloCodigo], references: [codigo], onDelete: Cascade)
+
+  @@id([planId, moduloCodigo])
+  @@map("plan_modulos")
+}
+
+/// Ajuste de un módulo para una empresa concreta: activo=true lo agrega aunque su plan no lo
+/// incluya; activo=false lo quita aunque el plan lo incluya. Sin fila = según el plan.
+model EmpresaModulo {
+  empresaId         Int       @map("empresa_id")
+  moduloCodigo      String    @map("modulo_codigo") @db.VarChar(30)
+  activo            Boolean
+  motivo            String?   @db.VarChar(255)
+  usuario           String?   @db.VarChar(100)
+  fechaModificacion DateTime? @map("fecha_modificacion") @db.Timestamp(6)
+
+  empresa Empresa          @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  modulo  ModuloPlataforma @relation(fields: [moduloCodigo], references: [codigo], onDelete: Cascade)
+
+  @@id([empresaId, moduloCodigo])
+  @@map("empresa_modulos")
+}
+
+/// Lo que incluye un plan, en el orden en que se muestra (cotizaciones y panel).
+model PlanCaracteristica {
+  id     Int    @id @default(autoincrement())
+  planId Int    @map("plan_id")
+  texto  String @db.VarChar(255)
+  orden  Int    @default(0)
+
+  plan PlanPlataforma @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@index([planId, orden])
+  @@map("plan_caracteristicas")
 }
 
 /// Marca visual de la empresa (1:1): color principal y tipografía de su panel, login y catálogo.

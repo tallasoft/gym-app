@@ -138,7 +138,7 @@ function CheckoutBody({
         return;
       }
       // Si no está registrado, consulta RENIEC para el nombre
-      const r2 = await fetch(`/api/consultas/dni/${dni}`, { cache: "no-store" });
+      const r2 = await fetch(conEmpresa(`/api/consultas/dni/${dni}`, slug), { cache: "no-store" });
       if (r2.ok) {
         const j = (await r2.json()) as { nombreCompleto?: string | null };
         if (j.nombreCompleto) setForm((f) => ({ ...f, nombreCompleto: j.nombreCompleto ?? f.nombreCompleto }));

@@ -21,6 +21,8 @@ import {
 import { verificarLimite } from "@/server/limites";
 import { borrarCarpeta, carpetaEmpresa, reubicarEnEmpresa } from "@/server/storage";
 import { CLAVES_TIPOGRAFIA, COLOR_HEX_RE } from "@/lib/tipografias";
+import { CODIGOS_MODULO, MODULOS } from "@/lib/modulos";
+import { modulosDeEmpresa } from "@/server/modulos";
 
 // ───────────────────────────── Validación ─────────────────────────────
 
@@ -86,6 +88,19 @@ export const actualizarEmpresaSchema = z
     /** Apariencia (empresa_apariencia): null = tema por defecto */
     colorPrimario: z.string().trim().regex(COLOR_HEX_RE, "Color inválido (formato #RRGGBB)").nullish().or(z.literal("").transform(() => null)),
     tipografia: z.enum(CLAVES_TIPOGRAFIA, { message: "Tipografía no disponible" }).nullish().or(z.literal("").transform(() => null)),
+    /**
+     * Ajustes de módulos para esta empresa: activo true = activarlo aunque el plan no lo incluya,
+     * false = desactivarlo aunque el plan lo incluya, null = volver a lo que diga el plan.
+     */
+    modulos: z
+      .array(
+        z.object({
+          codigo: z.enum(CODIGOS_MODULO, { message: "Módulo no válido" }),
+          activo: z.boolean().nullable(),
+          motivo: z.string().trim().max(255).nullish(),
+        }),
+      )
+      .max(MODULOS.length),
   })
   .partial();
 
@@ -192,19 +207,15 @@ async function motivosSuspension(ids: number[]) {
 
 // ───────────────────────────── Consultas ─────────────────────────────
 
-export async function listarPlanes() {
-  const planes = await prismaBase.planPlataforma.findMany({
-    orderBy: { precioMensual: "asc" },
-    include: { _count: { select: { empresas: true } } },
-  });
-  return planes.map(({ _count, precioMensual, ...p }) => ({ ...p, precioMensual: num(precioMensual), empresas: _count.empresas }));
-}
-
 export async function listarEmpresas() {
   const empresas = await prismaBase.empresa.findMany({ select: SELECT_RESUMEN, orderBy: { nombre: "asc" } });
   const ids = empresas.map((e) => e.id);
-  const [m, motivos] = await Promise.all([metricas(ids), motivosSuspension(empresas.filter((e) => !e.activo).map((e) => e.id))]);
-  return empresas.map(({ plan, configuracion, ...e }) => ({
+  const [m, motivos, modulos] = await Promise.all([
+    metricas(ids),
+    motivosSuspension(empresas.filter((e) => !e.activo).map((e) => e.id)),
+    Promise.all(ids.map((id) => modulosDeEmpresa(id))),
+  ]);
+  return empresas.map(({ plan, configuracion, ...e }, i) => ({
     ...e,
     logoUrl: logoDe({ logoUrl: e.logoUrl, configuracion }),
     plan: plan.codigo,
@@ -212,6 +223,8 @@ export async function listarEmpresas() {
     /** Límites del plan (null = ilimitado); el uso está en metricas.sociosActivos / usuariosActivos */
     limites: { maxSocios: plan.maxSocios, maxUsuarios: plan.maxUsuarios },
     motivoSuspension: e.activo ? null : (motivos.get(e.id) ?? null),
+    /** Módulos opcionales activos (plan + ajustes de la empresa) */
+    modulos: modulos[i],
     metricas: m.get(e.id)!,
   }));
 }
@@ -263,7 +276,10 @@ export async function detalleEmpresa(id: number) {
   const e = await prismaBase.empresa.findUnique({
     where: { id },
     include: {
-      plan: { select: { codigo: true, nombre: true, maxSocios: true, maxUsuarios: true } },
+      plan: {
+        select: { codigo: true, nombre: true, maxSocios: true, maxUsuarios: true, modulos: { select: { moduloCodigo: true } } },
+      },
+      modulos: true,
       integraciones: true,
       apariencia: { select: { colorPrimario: true, tipografia: true } },
       configuracion: { select: { logoUrl: true } },
@@ -279,7 +295,21 @@ export async function detalleEmpresa(id: number) {
       select: { id: true, username: true, activo: true, pinAdmin: true, fechaCreacion: true, rol: { select: { nombre: true } } },
     }),
   ]);
-  const { plan, integraciones, apariencia, configuracion, historialEstado, ...datos } = e;
+  const { plan, integraciones, apariencia, configuracion, historialEstado, modulos: ajustes, ...datos } = e;
+  // Estado de cada módulo: lo que incluye el plan y el ajuste propio de la empresa (si hay)
+  const modulos = MODULOS.map((mod) => {
+    const incluidoEnPlan = plan.modulos.some((pm) => pm.moduloCodigo === mod.codigo);
+    const ajuste = ajustes.find((a) => a.moduloCodigo === mod.codigo);
+    return {
+      codigo: mod.codigo,
+      nombre: mod.nombre,
+      descripcion: mod.descripcion,
+      incluidoEnPlan,
+      ajuste: ajuste ? ajuste.activo : null,
+      motivo: ajuste?.motivo ?? null,
+      activo: ajuste ? ajuste.activo : incluidoEnPlan,
+    };
+  });
   const ultimaSuspension = historialEstado.find((h) => !h.activo);
   return {
     ...datos,
@@ -294,6 +324,7 @@ export async function detalleEmpresa(id: number) {
     facturacionApiKeyConfigurada: !!integraciones?.facturacionApiKey,
     consultaApiTokenConfigurado: !!integraciones?.consultaApiToken,
     apariencia: { colorPrimario: apariencia?.colorPrimario ?? null, tipografia: apariencia?.tipografia ?? null },
+    modulos,
     historialEstado,
     metricas: m.get(id)!,
     usuarios: usuarios.map((u) => ({
@@ -362,7 +393,19 @@ export async function actualizarEmpresa(id: number, input: unknown, usuario: str
     if (otra) fail(`El código "${d.slug}" ya lo usa la empresa ${otra.nombre}.`);
   }
 
-  const { plan, mailFromName, facturacionRuc, facturacionApiKey, consultaApiToken, motivoSuspension, activo, colorPrimario, tipografia, ...datos } = d;
+  const {
+    plan,
+    mailFromName,
+    facturacionRuc,
+    facturacionApiKey,
+    consultaApiToken,
+    motivoSuspension,
+    activo,
+    colorPrimario,
+    tipografia,
+    modulos,
+    ...datos
+  } = d;
   const ahora = nowLocal();
   const cambiaEstado = activo !== undefined && activo !== actual.activo;
   if (cambiaEstado && activo === false && !motivoSuspension) fail("Indica el motivo de la suspensión.");
@@ -404,6 +447,15 @@ export async function actualizarEmpresa(id: number, input: unknown, usuario: str
         fechaModificacion: ahora,
       };
       await tx.empresaApariencia.upsert({ where: { empresaId: id }, update: apariencia, create: { empresaId: id, ...apariencia } });
+    }
+    for (const m of modulos ?? []) {
+      const clave = { empresaId_moduloCodigo: { empresaId: id, moduloCodigo: m.codigo } };
+      if (m.activo === null) {
+        await tx.empresaModulo.deleteMany({ where: { empresaId: id, moduloCodigo: m.codigo } });
+      } else {
+        const ajuste = { activo: m.activo, motivo: m.motivo ?? null, usuario: usuario.slice(0, 100), fechaModificacion: ahora };
+        await tx.empresaModulo.upsert({ where: clave, update: ajuste, create: { empresaId: id, moduloCodigo: m.codigo, ...ajuste } });
+      }
     }
     if (Object.keys(integraciones).length) {
       await tx.empresaIntegraciones.upsert({

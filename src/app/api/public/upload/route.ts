@@ -1,5 +1,5 @@
 import { clientIp } from "@/lib/rate-limit";
-import { empresaPorSlug } from "@/server/publico";
+import { catalogoPorSlug } from "@/server/publico";
 import { carpetaEmpresa } from "@/server/storage";
 import { handleUploadRequest, publicUploadAllowed } from "@/server/uploads";
 
@@ -14,7 +14,7 @@ export async function POST(req: Request) {
   if (!publicUploadAllowed(`upload:${clientIp(req.headers)}`)) {
     return Response.json({ error: "Demasiadas subidas. Espera un minuto e intenta nuevamente." }, { status: 429 });
   }
-  const empresa = await empresaPorSlug(new URL(req.url).searchParams.get("empresa")?.toLowerCase());
+  const empresa = await catalogoPorSlug(new URL(req.url).searchParams.get("empresa")?.toLowerCase());
   if (!empresa) return Response.json({ error: "Gimnasio no encontrado." }, { status: 404 });
   return handleUploadRequest(req, carpetaEmpresa(empresa.id));
 }

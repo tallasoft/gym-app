@@ -5,27 +5,85 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { PERMISOS, PERMISOS_RECEPCIONISTA, ROL_ADMIN, ROL_RECEPCION } from "@/lib/permissions";
 import { PRODUCTO_MEMBRESIA } from "@/lib/constants";
 import { nowLocal } from "@/lib/dates";
+import { CODIGOS_MODULO, MODULOS } from "@/lib/modulos";
 
 /** Cliente sin filtro de empresa (prismaBase o un PrismaClient propio). */
 type Db = Pick<
   PrismaClient,
-  "permiso" | "rol" | "rolPermiso" | "categoriaProducto" | "producto" | "configuracionWeb" | "usuario" | "planPlataforma" | "empresaIntegraciones"
+  | "permiso"
+  | "rol"
+  | "rolPermiso"
+  | "categoriaProducto"
+  | "producto"
+  | "configuracionWeb"
+  | "usuario"
+  | "planPlataforma"
+  | "empresaIntegraciones"
+  | "moduloPlataforma"
 >;
 
 const CATEGORIAS = ["BEBIDA", "SUPLEMENTO", "ACCESORIO", "ROPA", "OTRO"];
 
-/** Planes base de la plataforma. Los precios y límites se editan luego en la tabla (no se sobrescriben). */
+/**
+ * Planes base de la plataforma (valores del cotizador). Solo se usan al crearlos: después se
+ * editan desde el panel y no se sobrescriben.
+ */
 const PLANES = [
-  { codigo: "BASICO", nombre: "Básico", descripcion: "Gestión completa de un gimnasio" },
-  { codigo: "PRO", nombre: "Pro", descripcion: "Incluye facturación electrónica y catálogo online" },
-  { codigo: "ENTERPRISE", nombre: "Enterprise", descripcion: "Soporte prioritario y límites a medida" },
+  {
+    codigo: "BASICO",
+    nombre: "Básico",
+    descripcion: "Gestión del gimnasio sin facturación electrónica ni tienda online",
+    orden: 1,
+    consultasMes: 10,
+    soporte: "Soporte por WhatsApp en horario laboral",
+    modulos: ["CONSULTAS", "CORREOS"],
+  },
+  {
+    codigo: "PRO",
+    nombre: "Pro",
+    descripcion: "Facturación electrónica, tienda online y correos automáticos",
+    orden: 2,
+    destacado: true,
+    precioMensual: 309,
+    precioImplementacion: 450,
+    maxSocios: 500,
+    maxUsuarios: 10,
+    consultasMes: 1000,
+    soporte: "Soporte prioritario por WhatsApp / ticket",
+    modulos: CODIGOS_MODULO,
+  },
+  {
+    codigo: "ENTERPRISE",
+    nombre: "Enterprise",
+    descripcion: "Sin límites, soporte 24/7 y asistencia dedicada",
+    orden: 3,
+    precioMensual: 489,
+    precioImplementacion: 650,
+    consultasMes: 10000,
+    soporte: "Soporte 24/7 remoto y asistencia dedicada",
+    modulos: CODIGOS_MODULO,
+  },
 ];
 export const PLAN_POR_DEFECTO = "BASICO";
 
-/** Crea los planes base que falten (idempotente). */
+/** Catálogo de módulos (se actualizan nombre y descripción si cambiaron). */
+export async function sincronizarModulos(db: Db) {
+  for (const [i, m] of MODULOS.entries()) {
+    const datos = { nombre: m.nombre, descripcion: m.descripcion, orden: i + 1 };
+    await db.moduloPlataforma.upsert({ where: { codigo: m.codigo }, update: datos, create: { codigo: m.codigo, ...datos } });
+  }
+  return MODULOS.length;
+}
+
+/** Crea los planes base que falten, con sus módulos (idempotente; no toca planes existentes). */
 export async function sincronizarPlanes(db: Db) {
-  for (const p of PLANES) {
-    await db.planPlataforma.upsert({ where: { codigo: p.codigo }, update: {}, create: p });
+  await sincronizarModulos(db);
+  for (const { modulos, ...p } of PLANES) {
+    await db.planPlataforma.upsert({
+      where: { codigo: p.codigo },
+      update: {},
+      create: { ...p, modulos: { create: modulos.map((moduloCodigo) => ({ moduloCodigo })) } },
+    });
   }
   return PLANES.length;
 }

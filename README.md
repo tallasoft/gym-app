@@ -213,6 +213,8 @@ Desde esta versión el esquema se versiona con `prisma/migrations`:
 | `1_multiempresa` | Crea `empresas`, inserta la empresa 1 (*The Jungle*), añade `empresa_id` a todas las tablas asignando los datos existentes a la empresa 1, y convierte los únicos globales en únicos por empresa |
 | `2_empresa_normalizada` | Saca de `empresas` el plan (`planes_plataforma`), las credenciales (`empresa_integraciones`) y el motivo de suspensión (`empresa_estado_historial`) |
 | `3_empresa_apariencia` | Tabla `empresa_apariencia` (color principal y tipografía por empresa) |
+| `4_sincronizar_logo` | Copia el logo del catálogo (`configuracion_web`) a la empresa |
+| `5_planes_modulos` | Detalle de planes (implementación, consultas, soporte, características) y módulos por plan / por empresa. Las empresas existentes conservan todos los módulos |
 
 La CLI de Prisma y el seed leen `.env.local` antes que `.env` (igual que `next dev`), así que actúan sobre la BD
 de desarrollo. Si el código se actualiza y la BD no, verás `P2022 ColumnNotFound`: aplica las migraciones pendientes.
@@ -248,9 +250,17 @@ credenciales SUNAT, gestionar sus administradores, suspender/reactivar, ver mét
   | `POST empresas/:id/usuarios` · `PATCH empresas/:id/usuarios/:uid` | Administradores: crear, restablecer contraseña/PIN, activar |
   | `POST empresas/:id/acceso` | Enlace de acceso directo de un solo uso (60 s) |
   | `GET empresas/:id/socios` · `GET empresas/:id/productos` | Socios (con membresía vigente) y productos, solo lectura (`?q=&estado=&page=`) |
+  | `GET modulos` | Módulos opcionales: facturación SUNAT, consultas DNI/RUC, tienda online y correos |
   | `GET / POST planes` · `PATCH planes/:id` | Catálogo de planes de la plataforma: precio mensual y límites de socios/usuarios activos (null = ilimitado) |
   | `POST upload` | Subir logos |
 
+- **Módulos por plan:** el núcleo (socios, acceso, suscripciones, POS, inventario, caja, personal) está en todos
+  los planes. Los módulos opcionales se definen por plan (`plan_modulos`) y se pueden activar o desactivar por
+  empresa (`empresa_modulos`, `PATCH empresas/:id` con `modulos: [{ codigo, activo: true|false|null }]`):
+  - `FACTURACION`: sin él, el POS solo emite notas de venta.
+  - `CONSULTAS`: sin él, `/api/consultas/*` responde 403 (los datos se escriben a mano).
+  - `CATALOGO`: sin él, el catálogo público y las solicitudes online no están disponibles.
+  - `CORREOS`: sin él, no se envían correos automáticos.
 - **Límites del plan:** al crear o reactivar socios (también al aprobar solicitudes online) y usuarios, se
   verifica `maxSocios` / `maxUsuarios` del plan de la empresa; si se alcanza, la operación se rechaza con un
   mensaje claro. Bajar un límite no borra datos: solo impide agregar más.

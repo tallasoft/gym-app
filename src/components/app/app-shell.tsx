@@ -22,6 +22,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn, initials } from "@/lib/utils";
+import type { CodigoModulo } from "@/lib/modulos";
 
 type ShellUser = { username: string; rol: string; permisos: string[]; plataforma: boolean };
 
@@ -36,6 +37,11 @@ export type ShellEmpresa = {
 };
 
 const UserContext = React.createContext<ShellUser | null>(null);
+const ModulosContext = React.createContext<CodigoModulo[]>([]);
+/** ¿La empresa tiene el módulo opcional activo? (facturación, consultas, catálogo, correos) */
+export function useModulo(codigo: CodigoModulo) {
+  return React.useContext(ModulosContext).includes(codigo);
+}
 const EmpresaContext = React.createContext<ShellEmpresa | null>(null);
 export function useEmpresa() {
   const e = React.useContext(EmpresaContext);
@@ -55,11 +61,13 @@ export function useCan() {
 export function AppShell({
   user,
   empresa,
+  modulos,
   caja,
   children,
 }: {
   user: ShellUser;
   empresa: ShellEmpresa;
+  modulos: CodigoModulo[];
   caja: { turno: string; username: string } | null;
   children: React.ReactNode;
 }) {
@@ -88,6 +96,7 @@ export function AppShell({
   return (
     <UserContext.Provider value={user}>
       <EmpresaContext.Provider value={empresa}>
+      <ModulosContext.Provider value={modulos}>
         <div className="flex min-h-screen">
           <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col bg-sidebar text-sidebar-foreground lg:flex">{sidebar}</aside>
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
@@ -145,6 +154,7 @@ export function AppShell({
         </div>
         <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} nav={nav} canSearchSocios={user.permisos.includes("socios:ver")} />
         <ChangePasswordDialog open={pwdOpen} onOpenChange={setPwdOpen} />
+      </ModulosContext.Provider>
       </EmpresaContext.Provider>
     </UserContext.Provider>
   );
@@ -153,6 +163,7 @@ export function AppShell({
 function SidebarContent({ nav, empresa, pendientes }: { nav: NavGroup[]; empresa: ShellEmpresa; pendientes: number }) {
   const logoUrl = empresa.logoUrl;
   const pathname = usePathname();
+  const catalogo = useModulo("CATALOGO");
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-14 items-center gap-2.5 border-b border-sidebar-border px-4">
@@ -205,11 +216,13 @@ function SidebarContent({ nav, empresa, pendientes }: { nav: NavGroup[]; empresa
           </div>
         ))}
       </nav>
-      <div className="border-t border-sidebar-border px-4 py-3 text-[11px] text-sidebar-muted">
-        <Link href={`/catalogo/${empresa.slug}`} target="_blank" className="hover:text-white">
-          Ver catálogo público ↗
-        </Link>
-      </div>
+      {catalogo && (
+        <div className="border-t border-sidebar-border px-4 py-3 text-[11px] text-sidebar-muted">
+          <Link href={`/catalogo/${empresa.slug}`} target="_blank" className="hover:text-white">
+            Ver catálogo público ↗
+          </Link>
+        </div>
+      )}
     </div>
   );
 }

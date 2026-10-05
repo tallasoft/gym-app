@@ -29,6 +29,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           razonSocial: user.empresa.razonSocial,
           direccion: user.empresa.direccion,
         }}
+        modulos={user.modulos}
         caja={caja ? { turno: caja.turno, username: caja.username } : null}
       >
         {children}

@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { prismaBase } from "@/lib/prisma";
 import { SESSION_COOKIE, verifySession } from "@/lib/session";
 import { PERMISOS, type Permission } from "@/lib/permissions";
+import { PERMISOS_DE_MODULO, type CodigoModulo } from "@/lib/modulos";
+import { modulosDeEmpresa } from "@/server/modulos";
 
 export type EmpresaSesion = {
   id: number;
@@ -25,7 +27,19 @@ export type CurrentUser = {
   empresa: EmpresaSesion;
   /** true cuando es un administrador del panel central que entró a esta empresa */
   plataforma: boolean;
+  /** Módulos opcionales activos según el plan (FACTURACION, CONSULTAS, CATALOGO, CORREOS) */
+  modulos: CodigoModulo[];
 };
+
+/** Quita los permisos de los módulos que la empresa no tiene (catálogo y solicitudes, etc.). */
+function filtrarPorModulos(permisos: Permission[], modulos: CodigoModulo[]): Permission[] {
+  const bloqueados = new Set(
+    Object.entries(PERMISOS_DE_MODULO)
+      .filter(([modulo]) => !modulos.includes(modulo as CodigoModulo))
+      .flatMap(([, codigos]) => codigos ?? []),
+  );
+  return permisos.filter((p) => !bloqueados.has(p));
+}
 
 export const ROL_PLATAFORMA = "PLATAFORMA";
 
@@ -44,16 +58,21 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   });
   if (!empresa || !empresa.activo) return null;
   const { activo: _activo, ...empresaSesion } = empresa;
+  const modulos = await modulosDeEmpresa(empresa.id);
 
   if (session.tipo === "plataforma") {
     return {
       id: 0,
       username: session.username,
       rol: ROL_PLATAFORMA,
-      permisos: PERMISOS.map((p) => p.codigo),
+      permisos: filtrarPorModulos(
+        PERMISOS.map((p) => p.codigo),
+        modulos,
+      ),
       empresaId: empresa.id,
       empresa: empresaSesion,
       plataforma: true,
+      modulos,
     };
   }
 
@@ -67,10 +86,14 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     id: user.id,
     username: user.username,
     rol: user.rol.nombre,
-    permisos: user.rol.permisos.map((rp) => rp.permiso.codigo as Permission),
+    permisos: filtrarPorModulos(
+      user.rol.permisos.map((rp) => rp.permiso.codigo as Permission),
+      modulos,
+    ),
     empresaId: empresa.id,
     empresa: empresaSesion,
     plataforma: false,
+    modulos,
   };
 });
 

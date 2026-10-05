@@ -3,6 +3,8 @@ import nodemailer from "nodemailer";
 import { formatDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/utils";
 import { remitenteCorreo } from "@/server/empresa";
+import { empresaActualOpcional } from "@/lib/tenant";
+import { tieneModulo } from "@/server/modulos";
 
 /** Marcador del nombre del gimnasio en las plantillas; se reemplaza al enviar. */
 const GYM = "__GYM__";
@@ -24,6 +26,9 @@ function getTransporter() {
 export async function sendMail(to: string | null | undefined, subject: string, html: string) {
   const t = getTransporter();
   if (!t || !to) return;
+  // Solo gimnasios con el módulo de correos automáticos en su plan
+  const empresaId = await empresaActualOpcional();
+  if (empresaId && !(await tieneModulo("CORREOS", empresaId))) return;
   try {
     const gym = await remitenteCorreo();
     const info = await t.sendMail({
