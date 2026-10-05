@@ -1,6 +1,14 @@
 import "server-only";
 import { tokenConsultas } from "@/server/empresa";
 
+/** El proveedor rechazó el token (vencido, inválido o inactivo): no es "DNI no encontrado". */
+export class TokenConsultaError extends Error {
+  constructor() {
+    super("El token de consultas DNI/RUC no es válido o está vencido. Actualízalo en el panel central (Facturación).");
+    this.name = "TokenConsultaError";
+  }
+}
+
 export type ConsultaDocumento = {
   success: boolean;
   numero: string;
@@ -39,6 +47,7 @@ async function consultar(base: string, numero: string): Promise<ConsultaDocument
     signal: AbortSignal.timeout(10_000),
     cache: "no-store",
   });
+  if (res.status === 401 || res.status === 403) throw new TokenConsultaError();
   if (!res.ok) return { success: false, numero, nombreCompleto: null };
   const raw = (await res.json()) as Raw;
   const d = raw.datos ?? raw;

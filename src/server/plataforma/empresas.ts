@@ -272,6 +272,21 @@ function urlApp(ruta: string) {
   return `${base}${ruta}`;
 }
 
+/** Últimos 4 caracteres de una credencial, para reconocerla sin exponerla ("••••-mqf"). */
+const pista = (secreto: string | null | undefined) => (secreto ? `••••${secreto.slice(-4)}` : null);
+
+/** Vencimiento (exp) de un token JWT, sin validarlo. null si no es JWT o no tiene exp. */
+function venceJwt(token: string | null | undefined): string | null {
+  const payload = token?.split(".")[1];
+  if (!payload) return null;
+  try {
+    const { exp } = JSON.parse(Buffer.from(payload, "base64url").toString()) as { exp?: unknown };
+    return typeof exp === "number" ? new Date(exp * 1000).toISOString() : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function detalleEmpresa(id: number) {
   const e = await prismaBase.empresa.findUnique({
     where: { id },
@@ -323,6 +338,10 @@ export async function detalleEmpresa(id: number) {
     facturacionRuc: integraciones?.facturacionRuc ?? null,
     facturacionApiKeyConfigurada: !!integraciones?.facturacionApiKey,
     consultaApiTokenConfigurado: !!integraciones?.consultaApiToken,
+    // Solo una pista (últimos 4) y el vencimiento del token: el secreto nunca sale de la app
+    facturacionApiKeyPista: pista(integraciones?.facturacionApiKey),
+    consultaApiTokenPista: pista(integraciones?.consultaApiToken),
+    consultaApiTokenVence: venceJwt(integraciones?.consultaApiToken),
     apariencia: { colorPrimario: apariencia?.colorPrimario ?? null, tipografia: apariencia?.tipografia ?? null },
     modulos,
     historialEstado,

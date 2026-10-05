@@ -1,6 +1,7 @@
-import { consultarDni } from "@/lib/integrations/consulta";
+import { consultarDni, TokenConsultaError } from "@/lib/integrations/consulta";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { conModulo } from "@/server/publico";
+import { empresaActual } from "@/lib/tenant";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,6 +21,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ dni: str
       }
       return Response.json({ success: true, numero: r.numero, nombreCompleto: r.nombreCompleto });
     } catch (e) {
+      // Token vencido o inválido: error de configuración del gimnasio, no "sin datos"
+      if (e instanceof TokenConsultaError) {
+        console.error(`[consultas] token rechazado por el proveedor (empresa ${await empresaActual()})`);
+        return Response.json({ error: e.message }, { status: 502 });
+      }
       console.error("Consulta DNI", e);
       return Response.json({ error: "El servicio de consulta no está disponible." }, { status: 502 });
     }
