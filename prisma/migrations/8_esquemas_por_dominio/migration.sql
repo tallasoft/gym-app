@@ -18,7 +18,8 @@ ALTER TABLE "public"."modulos_plataforma" SET SCHEMA "plataforma";
 ALTER TABLE "public"."plan_modulos" SET SCHEMA "plataforma";
 ALTER TABLE "public"."empresa_modulos" SET SCHEMA "plataforma";
 ALTER TABLE "public"."plan_caracteristicas" SET SCHEMA "plataforma";
-ALTER TABLE "public"."empresa_apariencia" SET SCHEMA "plataforma";
+-- En Neon esta tabla es de "dev" (no del dueño): se mueve aparte con ese rol, por eso IF EXISTS
+ALTER TABLE IF EXISTS "public"."empresa_apariencia" SET SCHEMA "plataforma";
 ALTER TABLE "public"."empresa_integraciones" SET SCHEMA "plataforma";
 ALTER TABLE "public"."empresa_estado_historial" SET SCHEMA "plataforma";
 
