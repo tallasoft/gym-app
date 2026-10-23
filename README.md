@@ -78,7 +78,8 @@ npm run dev          # http://localhost:3000
 | `RATE_LIMIT_MAX_REQUESTS`, `RATE_LIMIT_WINDOW_SECONDS` | Límite de peticiones por IP (login, consultas, solicitudes públicas) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`, `MAIL_FROM_NAME` | Correo saliente |
 | `CRON_SECRET` | Token requerido por las rutas `/api/cron/*` |
-| `NEXT_PUBLIC_GYM_NOMBRE`, `NEXT_PUBLIC_GYM_RUC`, `NEXT_PUBLIC_GYM_DIRECCION` | Datos impresos en tickets y en la tienda |
+| `PLATFORM_API_KEY` | Clave compartida con el panel central para `/api/plataforma/*` (mín. 32 caracteres) |
+| `SEED_EMPRESA_SLUG`, `SEED_EMPRESA_NOMBRE` | Empresa que crea el seed si la BD no tiene ninguna |
 | `SEED_ADMIN_PASSWORD` | Contraseña del usuario `admin` creado por el seed (solo si no hay usuarios) |
 
 ## Base de datos
@@ -159,12 +160,169 @@ UPDATE solicitudes_producto  SET comprobante_url = substring(comprobante_url fro
 Hazlo solo para archivos que realmente existan en `uploads/`; si no, la imagen quedará rota.
 Las imágenes nuevas se validan, se redimensionan (máx. 1200 px) y se guardan como WEBP.
 
+### Almacenamiento en bucket S3 y carpetas por empresa
+
+Con `S3_BUCKET` (y las variables `AWS_*` de `.env.example`) las imágenes se guardan en un bucket S3 compatible
+(Neon Storage, AWS, R2…); sin él, en la carpeta local `uploads/`. El bucket puede ser privado: la app las sirve
+en `/api/uploads/…`. Cada gimnasio tiene su carpeta:
+
+```
+uploads/empresas/<empresaId>/img_<uuid>.webp     ← logos, productos, planes, slider y comprobantes
+uploads/plataforma/img_<uuid>.webp               ← temporal: logo subido desde el panel antes de crear la empresa
+```
+
+Los comprobantes del catálogo solo se aceptan si se subieron al mismo gimnasio. Para mover las imágenes existentes
+a la carpeta de su empresa (y al bucket) y actualizar sus URLs en la BD:
+
+```bash
+npm run storage:migrar                       # copia y actualiza las URLs (no borra nada)
+npm run storage:migrar -- --borrar-antiguos  # tras verificar: borra los archivos sueltos ya sin uso
+```
+
+## Multiempresa (varios gimnasios)
+
+Una sola instalación atiende a varios gimnasios. Cada gimnasio es una **empresa** (tabla `empresas`) y todas
+las tablas de negocio (socios, planes, ventas, caja, productos, usuarios, roles…) llevan `empresa_id`.
+
+- **Aislamiento automático.** `src/lib/prisma.ts` exporta `prisma`, un cliente que añade la empresa de la
+  sesión a toda consulta, actualización, borrado y creación en esos modelos. Aunque una pantalla olvide
+  filtrar, un gimnasio nunca ve ni modifica datos de otro (probado: abrir `/socios/<id de otra empresa>` da 404).
+  `prismaBase` (sin filtro) se usa solo para login, crons y la API de plataforma.
+- **Únicos por empresa:** usuario, DNI/RUC de socio, nombre de plan, categoría, rol y numeración de
+  boletas/facturas (B001/F001 independientes por empresa). Cada empresa tiene su propia caja.
+- **Login:** `usuario@gimnasio` (ej. `admin@the-jungle`) y contraseña. El usuario es único dentro de su
+  gimnasio, así que cada uno puede tener su propio `admin`; el código del gimnasio es su `slug`.
+  `/login?empresa=<código>` muestra el logo y los colores de ese gimnasio.
+- **Apariencia:** cada empresa puede tener color principal y tipografía propios (`empresa_apariencia`,
+  configurables desde el panel); se aplican a su panel, login y catálogo.
+- **Catálogo público:** `/catalogo/<código>`; `/catalogo` lista los gimnasios (o redirige si hay uno).
+  Las rutas `/api/public/*` reciben `?empresa=<código>`.
+- **Configuración por empresa:** nombre, razón social, RUC y dirección (tickets), logo, plan, credenciales
+  SUNAT y token de consultas DNI/RUC. Si las credenciales están vacías se usan las del `.env`.
+- **Crons:** recorren todas las empresas activas; un error en una no detiene a las demás.
+- **Empresa suspendida:** su personal no puede iniciar sesión, las sesiones abiertas se invalidan y su
+  catálogo público devuelve 404.
+
+### Migraciones
+
+Desde esta versión el esquema se versiona con `prisma/migrations`:
+
+| Migración | Contenido |
+| --- | --- |
+| `0_init` | Esquema base (el que ya tenía la BD creada con `db push`) |
+| `1_multiempresa` | Crea `empresas`, inserta la empresa 1 (*The Jungle*), añade `empresa_id` a todas las tablas asignando los datos existentes a la empresa 1, y convierte los únicos globales en únicos por empresa |
+| `2_empresa_normalizada` | Saca de `empresas` el plan (`planes_plataforma`), las credenciales (`empresa_integraciones`) y el motivo de suspensión (`empresa_estado_historial`) |
+| `3_empresa_apariencia` | Tabla `empresa_apariencia` (color principal y tipografía por empresa) |
+| `4_sincronizar_logo` | Copia el logo del catálogo (`configuracion_web`) a la empresa |
+| `5_planes_modulos` | Detalle de planes (implementación, consultas, soporte, características) y módulos por plan / por empresa. Las empresas existentes conservan todos los módulos |
+| `6_cobranza_plataforma` | Cobranza de PUKIO a los gimnasios: suscripciones, cobros, pagos, trazabilidad y cotizaciones |
+| `7_historial_estado_utc` | El historial de suspensiones/reactivaciones pasa a guardar la hora real (UTC) |
+| `8_esquemas_por_dominio` | Mueve tablas y enums de `public` a esquemas por dominio (ver abajo) |
+
+#### Esquemas de la BD
+
+Cada tabla vive en el esquema de su dominio (`@@schema` en `prisma/schema.prisma`); `public` solo guarda `_prisma_migrations`.
+
+| Esquema | Tablas |
+| --- | --- |
+| `plataforma` | empresas, planes, módulos, características, apariencia, integraciones, historial de estado |
+| `cobranza` | suscripciones de los gimnasios, cobros, pagos, eventos (trazabilidad), cotizaciones |
+| `seguridad` | usuarios, roles, permisos |
+| `membresias` | socios, membresías, suscripciones, congelamientos, pagos, asistencias |
+| `inventario` | categorías, productos, movimientos de inventario |
+| `ventas` | ventas, detalle, pagos de venta |
+| `caja` | sesiones y movimientos de caja, anulaciones, cierres y egresos heredados |
+| `web` | configuración del catálogo, slider, solicitudes de membresía y de productos |
+
+Una tabla nueva debe declarar su `@@schema(...)`. En SQL manual usa el nombre calificado (`plataforma.empresas`).
+
+La CLI de Prisma y el seed leen `.env.local` antes que `.env` (igual que `next dev`), así que actúan sobre la BD
+de desarrollo. Si el código se actualiza y la BD no, verás `P2022 ColumnNotFound`: aplica las migraciones pendientes.
+
+Para aplicarlas a una BD existente (por ejemplo Neon) — **haz respaldo antes** y apunta `DATABASE_URL` a esa BD:
+
+```bash
+pg_dump --dbname="$DATABASE_URL" -Fc -f respaldo.dump
+npx prisma migrate resolve --applied 0_init   # solo la primera vez: marca el esquema base como aplicado
+npx prisma migrate deploy                     # aplica las migraciones pendientes
+npm run db:seed                               # permisos, planes y datos base de cada empresa (idempotente)
+```
+
+Después completa los datos de la empresa 1 (RUC, dirección, credenciales SUNAT) desde el panel central.
+En una BD nueva basta con `npx prisma migrate deploy && npm run db:seed`.
+
+## Panel central (Control Center)
+
+El panel de PUKIO (`opendata/panel`) tiene una app **Gym Manager** desde la que se administran todos los
+gimnasios: crear empresas (ya listas para operar, con su administrador inicial), editar sus datos y
+credenciales SUNAT, gestionar sus administradores, suspender/reactivar, ver métricas consolidadas y
+**entrar a cualquier gimnasio** sin contraseña.
+
+- **API de plataforma** (`/api/plataforma/*`): solo la usa el servidor del panel, protegida con
+  `PLATFORM_API_KEY` (comparación en tiempo constante). El panel envía el correo del administrador en
+  `X-Plataforma-Usuario` para auditoría. Las credenciales SUNAT nunca se devuelven (solo si están configuradas).
+
+  | Método y ruta | Uso |
+  | --- | --- |
+  | `GET resumen` | Totales, ingresos de 30 días y métricas por empresa |
+  | `GET / POST empresas` | Listar / crear empresa (roles, categorías, catálogo y administrador inicial) |
+  | `GET / PATCH empresas/:id` | Detalle / actualizar datos, logo, apariencia (`colorPrimario`, `tipografia`), plan, credenciales o suspender |
+  | `POST empresas/:id/usuarios` · `PATCH empresas/:id/usuarios/:uid` | Administradores: crear, restablecer contraseña/PIN, activar |
+  | `POST empresas/:id/acceso` | Enlace de acceso directo de un solo uso (60 s) |
+  | `GET empresas/:id/socios` · `GET empresas/:id/productos` | Socios (con membresía vigente) y productos, solo lectura (`?q=&estado=&page=`) |
+  | `GET modulos` | Módulos opcionales: facturación SUNAT, consultas DNI/RUC, tienda online y correos |
+  | `GET / POST planes` · `PATCH planes/:id` | Catálogo de planes de la plataforma: precio mensual y límites de socios/usuarios activos (null = ilimitado) |
+  | `POST upload` | Subir logos |
+
+- **Módulos por plan:** el núcleo (socios, acceso, suscripciones, POS, inventario, caja, personal) está en todos
+  los planes. Los módulos opcionales se definen por plan (`plan_modulos`) y se pueden activar o desactivar por
+  empresa (`empresa_modulos`, `PATCH empresas/:id` con `modulos: [{ codigo, activo: true|false|null }]`):
+  - `FACTURACION`: sin él, el POS solo emite notas de venta.
+  - `CONSULTAS`: sin él, `/api/consultas/*` responde 403 (los datos se escriben a mano).
+  - `CATALOGO`: sin él, el catálogo público y las solicitudes online no están disponibles.
+  - `CORREOS`: sin él, no se envían correos automáticos.
+- **Cobranza (lo que PUKIO cobra a cada gimnasio)**, en el panel › Gym Manager › Cobranza:
+  - `empresa_suscripciones`: mensualidad pactada (sin IGV), IGV, día de cobro, días de crédito e inicio.
+  - `cobros_plataforma`: mensualidades (únicas por empresa y mes, se emiten solas al consultar la cobranza
+    y en el cron diario), implementación y servicios. `pagos_plataforma`: pagos parciales o totales
+    (anular conserva el registro). `cobro_eventos`: trazabilidad de cada cobro (quién y cuándo).
+  - `cotizaciones` + `cotizacion_items`: mismo cálculo que el cotizador en Excel (pago inicial, mensualidad,
+    IGV, descuentos y total del primer año). Al aceptarla se configura la suscripción, se emite el pago
+    inicial y la 1ra mensualidad.
+
+  | Método y ruta | Uso |
+  | --- | --- |
+  | `GET cobranza/resumen` | Dashboard: cobrado, MRR, por cobrar, vencido, 12 meses, próximos y actividad |
+  | `GET / POST cobranza/cobros` · `POST cobranza/cobros/generar` | Listar / cobro manual / emitir mensualidades de un mes |
+  | `GET / PATCH cobranza/cobros/:id` | Detalle con pagos y trazabilidad / cambiar vencimiento o anular |
+  | `POST cobranza/cobros/:id/pagos` · `PATCH …/pagos/:pagoId` | Registrar pago / anular pago |
+  | `GET / PATCH empresas/:id/suscripcion` | Cobro mensual de la empresa |
+  | `GET / POST cotizaciones` · `GET / PATCH / DELETE cotizaciones/:id` · `POST cotizaciones/:id/aceptar` | Cotizaciones |
+
+- **Límites del plan:** al crear o reactivar socios (también al aprobar solicitudes online) y usuarios, se
+  verifica `maxSocios` / `maxUsuarios` del plan de la empresa; si se alcanza, la operación se rechaza con un
+  mensaje claro. Bajar un límite no borra datos: solo impide agregar más.
+- **Estructura:** `empresas` (identidad) → `planes_plataforma` (N:1), `empresa_integraciones` (1:1, credenciales)
+  `empresa_apariencia` (1:1, color y tipografía) y `empresa_estado_historial` (1:N, auditoría de altas,
+  suspensiones y reactivaciones).
+
+- **Acceso directo (SSO):** el panel pide un enlace a `empresas/:id/acceso` y lo abre; `/api/auth/plataforma`
+  valida el token (firmado, 60 s, un solo uso) y abre una **sesión de soporte** de 2 h con todos los permisos.
+  La app muestra un aviso y todo lo que se haga queda registrado como `plataforma:<correo>`.
+- Configuración: `PLATFORM_API_KEY` aquí debe ser igual a `GYM_PLATFORM_API_KEY` en el panel, y `APP_URL` debe
+  ser la URL pública de esta app (en Vercel, si falta, se usa el dominio de producción del proyecto). En el panel,
+  `GYM_APP_URL` y `NEXT_PUBLIC_GYM_APP_URL` deben apuntar a esa misma URL (logos y enlaces).
+
 ## Tareas programadas (cron)
 
 | Ruta | Frecuencia | Qué hace |
 | --- | --- | --- |
-| `GET /api/cron/solicitudes` | cada hora (`0 * * * *`) | Rechaza pedidos online pendientes con más de 24 h y libera su stock; descongela suscripciones cuyo congelamiento terminó |
+| `GET /api/cron/solicitudes` | diario 05:00 Lima (`0 10 * * *` UTC), respaldo | Rechaza pedidos online pendientes con más de 24 h y libera su stock; descongela suscripciones cuyo congelamiento terminó |
 | `GET /api/cron/alertas-vencimiento` | diario 08:00 Lima (`0 13 * * *` UTC) | Envía correo a socios cuyo plan vence en exactamente 5 días hábiles |
+
+Las tareas de `solicitudes` **no dependen del cron**: la app las ejecuta a demanda (`src/server/mantenimiento.ts`)
+al abrir el panel del gimnasio, el catálogo o al crear un pedido online, como máximo una vez cada 10 minutos por
+empresa. Así funciona en Vercel Hobby (que solo permite crons diarios) sin GitHub Actions ni servicios externos.
 
 Ambas exigen la cabecera `Authorization: Bearer <CRON_SECRET>` (401 si no coincide, 500 si `CRON_SECRET` no está definido).
 
@@ -172,7 +330,7 @@ Ambas exigen la cabecera `Authorization: Bearer <CRON_SECRET>` (401 si no coinci
   está configurado como variable de entorno del proyecto.
 - **Servidor propio (Linux)**:
   ```cron
-  0 * * * *  curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://tu-dominio/api/cron/solicitudes
+  0 5 * * *  curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://tu-dominio/api/cron/solicitudes
   0 8 * * *  curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://tu-dominio/api/cron/alertas-vencimiento
   ```
   (con la zona horaria del servidor en `America/Lima`).

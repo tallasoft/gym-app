@@ -1,5 +1,7 @@
-import { consultarRuc } from "@/lib/integrations/consulta";
+import { consultarRuc, TokenConsultaError } from "@/lib/integrations/consulta";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { conModulo } from "@/server/publico";
+import { empresaActual } from "@/lib/tenant";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,14 +12,22 @@ export async function GET(req: Request, { params }: { params: Promise<{ ruc: str
   if (!rateLimit(`consulta:${clientIp(req.headers)}`)) {
     return Response.json({ error: "Demasiadas consultas. Espera un minuto e intenta nuevamente." }, { status: 429 });
   }
-  try {
-    const r = await consultarRuc(ruc);
-    if (!r.success || !(r.razonSocial || r.nombreCompleto)) {
-      return Response.json({ success: false, error: "No se encontraron datos para el RUC." }, { status: 404 });
+  // Solo gimnasios con el módulo de consultas DNI/RUC (usa su propio token de miapi.cloud)
+  return conModulo(req, "CONSULTAS", async () => {
+    try {
+      const r = await consultarRuc(ruc);
+      if (!r.success || !(r.razonSocial || r.nombreCompleto)) {
+        return Response.json({ success: false, error: "No se encontraron datos para el RUC." }, { status: 404 });
+      }
+      return Response.json(r);
+    } catch (e) {
+      // Token vencido o inválido: error de configuración del gimnasio, no "sin datos"
+      if (e instanceof TokenConsultaError) {
+        console.error(`[consultas] token rechazado por el proveedor (empresa ${await empresaActual()})`);
+        return Response.json({ error: e.message }, { status: 502 });
+      }
+      console.error("Consulta RUC", e);
+      return Response.json({ error: "El servicio de consulta no está disponible." }, { status: 502 });
     }
-    return Response.json(r);
-  } catch (e) {
-    console.error("Consulta RUC", e);
-    return Response.json({ error: "El servicio de consulta no está disponible." }, { status: 502 });
-  }
+  });
 }

@@ -62,7 +62,8 @@ export default async function VentasPage({ searchParams }: PageProps<"/ventas">)
       hoy={toISODate(hoy)}
       perms={{
         anular: user.permisos.includes("ventas:anular"),
-        emitir: user.permisos.includes("ventas:crear"),
+        // Emitir boleta/factura desde una nota requiere el módulo de facturación
+        emitir: user.permisos.includes("ventas:crear") && user.modulos.includes("FACTURACION"),
       }}
     />
   );

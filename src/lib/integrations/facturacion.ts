@@ -26,7 +26,10 @@ export type ResultadoEmision = {
  * Nunca lanza: ante un fallo devuelve estadoSunat = ERROR_API(_código).
  * IGV 18% incluido en el precio.
  */
-export async function enviarComprobanteSunat(v: VentaParaEmitir): Promise<ResultadoEmision> {
+/** Credenciales de la empresa emisora (ver credencialesFacturacion en src/server/empresa.ts). */
+export type CredencialesSunat = { apiUrl: string; apiKey: string; rucEmisor: string; token: string };
+
+export async function enviarComprobanteSunat(v: VentaParaEmitir, cred: CredencialesSunat): Promise<ResultadoEmision> {
   const error = (estado: string): ResultadoEmision => ({
     estadoSunat: estado,
     codigoHash: null,
@@ -39,8 +42,8 @@ export async function enviarComprobanteSunat(v: VentaParaEmitir): Promise<Result
   const esFactura = v.tipoComprobante === "FACTURA";
   const iso = v.fecha.toISOString(); // fecha en hora local de Lima (convención naive)
   const payload = {
-    claveSecreta: process.env.FACTURACION_API_KEY ?? "",
-    ruc: process.env.FACTURACION_RUC_EMISOR ?? "",
+    claveSecreta: cred.apiKey,
+    ruc: cred.rucEmisor,
     comprobante: {
       tipoOperacion: "0101",
       tipoDoc: esFactura ? "01" : "03",
@@ -78,11 +81,11 @@ export async function enviarComprobanteSunat(v: VentaParaEmitir): Promise<Result
   };
 
   try {
-    const res = await fetch(process.env.FACTURACION_API_URL ?? "https://miapi.cloud/apifact/invoice/create", {
+    const res = await fetch(cred.apiUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${process.env.CONSULTA_API_TOKEN ?? ""}`,
+        Authorization: `Bearer ${cred.token}`,
       },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(20_000),

@@ -7,6 +7,8 @@ import { getCurrentUser, requireUser } from "@/lib/auth";
 import { fail, run } from "@/lib/action";
 import { nowLocal, parseISODate, today } from "@/lib/dates";
 import { dniSchema } from "@/lib/validation";
+import { empresaActual } from "@/lib/tenant";
+import { verificarLimite } from "@/server/limites";
 
 /** Búsqueda rápida de socios por nombre o DNI (paleta de comandos y selectores). */
 export async function buscarSociosRapido(q: string, soloActivos = false) {
@@ -96,8 +98,9 @@ export async function crearSocio(input: SocioInput) {
     const user = await requireUser("socios:crear");
     const d = socioSchema.parse(input);
     await validarUnicos(d);
+    await verificarLimite("socios");
     const socio = await prisma.socio.create({
-      data: {
+      data: { empresaId: await empresaActual(),
         ...toData(d),
         estado: "ACTIVO",
         creadoPor: user.username,
@@ -132,8 +135,9 @@ export async function setEstadoSocio(id: number, estado: "ACTIVO" | "INACTIVO") 
   return run(async () => {
     const user = await requireUser(estado === "INACTIVO" ? "socios:eliminar" : "socios:editar");
     const parsed = z.enum(["ACTIVO", "INACTIVO"]).parse(estado);
-    const socio = await prisma.socio.findUnique({ where: { id }, select: { id: true } });
+    const socio = await prisma.socio.findUnique({ where: { id }, select: { id: true, estado: true } });
     if (!socio) fail("Socio no encontrado.");
+    if (parsed === "ACTIVO" && socio.estado !== "ACTIVO") await verificarLimite("socios");
     await prisma.socio.update({
       where: { id },
       data: { estado: parsed, modificadoPor: user.username, fechaModificacion: nowLocal() },

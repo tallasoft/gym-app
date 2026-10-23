@@ -8,13 +8,407 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+  // Esquemas por dominio (public queda solo para _prisma_migrations)
+  schemas  = ["plataforma", "cobranza", "seguridad", "membresias", "inventario", "ventas", "caja", "web"]
+}
+
+// ───────────────────────────── Multiempresa ─────────────────────────────
+// Cada gimnasio es una Empresa. Todas las tablas de negocio llevan empresa_id y la app
+// filtra automáticamente por la empresa de la sesión (ver src/lib/prisma.ts).
+
+model Empresa {
+  id                Int       @id @default(autoincrement())
+  slug              String    @unique @db.VarChar(60)
+  nombre            String    @db.VarChar(150)
+  razonSocial       String?   @map("razon_social") @db.VarChar(200)
+  ruc               String?   @db.VarChar(11)
+  direccion         String?   @db.VarChar(255)
+  telefono          String?   @db.VarChar(15)
+  email             String?   @db.VarChar(150)
+  logoUrl           String?   @map("logo_url") @db.VarChar(500)
+  /// Estado actual (consulta rápida en cada request). El detalle y motivo de cada
+  /// suspensión / reactivación vive en empresa_estado_historial.
+  activo            Boolean   @default(true)
+  planId            Int       @map("plan_id")
+  fechaCreacion     DateTime  @default(now()) @map("fecha_creacion") @db.Timestamp(6)
+  fechaModificacion DateTime? @map("fecha_modificacion") @db.Timestamp(6)
+
+  plan            PlanPlataforma           @relation(fields: [planId], references: [id])
+  integraciones   EmpresaIntegraciones?
+  apariencia      EmpresaApariencia?
+  modulos         EmpresaModulo[]
+  // Cobranza de PUKIO a la empresa
+  suscripcion     EmpresaSuscripcion?
+  cobros          CobroPlataforma[]
+  cotizaciones    Cotizacion[]
+  historialEstado EmpresaEstadoHistorial[]
+
+  // Relaciones inversas (no son columnas: cada modelo es su propia tabla con empresa_id → empresas.id)
+  usuarios              Usuario[]
+  roles                 Rol[]
+  socios                Socio[]
+  membresias            Membresia[]
+  suscripciones         Suscripcion[]
+  congelamientos        Congelamiento[]
+  pagos                 Pago[]
+  asistencias           Asistencia[]
+  categorias            CategoriaProducto[]
+  productos             Producto[]
+  movimientosInventario MovimientoInventario[]
+  ventas                Venta[]
+  sesionesCaja          SesionCaja[]
+  movimientosCaja       MovimientoCaja[]
+  anulaciones           LogAnulacion[]
+  solicitudesMembresia  SolicitudMembresia[]
+  solicitudesProducto   SolicitudProducto[]
+  configuracion         ConfiguracionWeb?
+  sliders               SliderWeb[]
+  cierresLegacy         CierreCajaLegacy[]
+  egresosLegacy         EgresoLegacy[]
+
+  @@index([planId])
+  @@map("empresas")
+  @@schema("plataforma")
+}
+
+/// Catálogo de planes de la plataforma (lo que paga cada gimnasio por usar el sistema).
+model PlanPlataforma {
+  id                   Int     @id @default(autoincrement())
+  codigo               String  @unique @db.VarChar(30)
+  nombre               String  @db.VarChar(100)
+  descripcion          String? @db.VarChar(255)
+  /// Mensualidad al cliente (sin IGV)
+  precioMensual        Decimal @default(0) @map("precio_mensual") @db.Decimal(10, 2)
+  /// Pago único de implementación / puesta en marcha (sin IGV)
+  precioImplementacion Decimal @default(0) @map("precio_implementacion") @db.Decimal(10, 2)
+  /// Límites del plan (null = ilimitado)
+  maxSocios            Int?    @map("max_socios")
+  maxUsuarios          Int?    @map("max_usuarios")
+  /// Consultas DNI/RUC incluidas por mes (referencial, null = sin tope definido)
+  consultasMes         Int?    @map("consultas_mes")
+  /// Nivel de soporte (ej. "Prioritario por WhatsApp / ticket")
+  soporte              String? @db.VarChar(150)
+  /// Plan recomendado (se resalta en el panel)
+  destacado            Boolean @default(false)
+  orden                Int     @default(0)
+  activo               Boolean @default(true)
+
+  empresas        Empresa[]
+  modulos         PlanModulo[]
+  caracteristicas PlanCaracteristica[]
+  cotizaciones    Cotizacion[]
+
+  @@map("planes_plataforma")
+  @@schema("plataforma")
+}
+
+/// Módulos opcionales de la plataforma (FACTURACION, CONSULTAS, CATALOGO, CORREOS). Ver src/lib/modulos.ts.
+model ModuloPlataforma {
+  codigo      String  @id @db.VarChar(30)
+  nombre      String  @db.VarChar(100)
+  descripcion String? @db.VarChar(255)
+  orden       Int     @default(0)
+
+  planes   PlanModulo[]
+  empresas EmpresaModulo[]
+
+  @@map("modulos_plataforma")
+  @@schema("plataforma")
+}
+
+/// Módulos incluidos en cada plan (N:M).
+model PlanModulo {
+  planId       Int    @map("plan_id")
+  moduloCodigo String @map("modulo_codigo") @db.VarChar(30)
+
+  plan   PlanPlataforma   @relation(fields: [planId], references: [id], onDelete: Cascade)
+  modulo ModuloPlataforma @relation(fields: [moduloCodigo], references: [codigo], onDelete: Cascade)
+
+  @@id([planId, moduloCodigo])
+  @@map("plan_modulos")
+  @@schema("plataforma")
+}
+
+/// Ajuste de un módulo para una empresa concreta: activo=true lo agrega aunque su plan no lo
+/// incluya; activo=false lo quita aunque el plan lo incluya. Sin fila = según el plan.
+model EmpresaModulo {
+  empresaId         Int       @map("empresa_id")
+  moduloCodigo      String    @map("modulo_codigo") @db.VarChar(30)
+  activo            Boolean
+  motivo            String?   @db.VarChar(255)
+  usuario           String?   @db.VarChar(100)
+  fechaModificacion DateTime? @map("fecha_modificacion") @db.Timestamp(6)
+
+  empresa Empresa          @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  modulo  ModuloPlataforma @relation(fields: [moduloCodigo], references: [codigo], onDelete: Cascade)
+
+  @@id([empresaId, moduloCodigo])
+  @@map("empresa_modulos")
+  @@schema("plataforma")
+}
+
+// ───────────────────────────── Cobranza de la plataforma ─────────────────────────────
+// Lo que PUKIO cobra a cada gimnasio: mensualidades, implementación y servicios. Se gestiona
+// desde el panel central (Gym Manager › Cobranza). Montos en soles; IGV 18 %.
+
+/// Condiciones de cobro pactadas con la empresa (1:1). Genera una mensualidad por mes.
+model EmpresaSuscripcion {
+  empresaId         Int       @id @map("empresa_id")
+  /// Mensualidad pactada sin IGV (puede diferir del precio del plan)
+  precioMensual     Decimal   @map("precio_mensual") @db.Decimal(10, 2)
+  aplicaIgv         Boolean   @default(true) @map("aplica_igv")
+  /// Día del mes en que se emite la mensualidad (1-28)
+  diaCobro          Int       @default(1) @map("dia_cobro")
+  /// Días para pagar desde la emisión
+  diasCredito       Int       @default(5) @map("dias_credito")
+  /// Primer mes que se cobra
+  fechaInicio       DateTime  @map("fecha_inicio") @db.Date
+  activo            Boolean   @default(true)
+  notas             String?   @db.VarChar(255)
+  fechaModificacion DateTime? @map("fecha_modificacion") @db.Timestamp(6)
+
+  empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+
+  @@map("empresa_suscripciones")
+  @@schema("cobranza")
+}
+
+enum ConceptoCobro {
+  MENSUALIDAD
+  IMPLEMENTACION
+  SERVICIO
+  OTRO
+
+  @@schema("cobranza")
+}
+
+/// PAGADO cuando los pagos vigentes cubren el total. El estado vencido se calcula (PENDIENTE y fecha pasada).
+enum EstadoCobro {
+  PENDIENTE
+  PAGADO
+  ANULADO
+
+  @@schema("cobranza")
+}
+
+enum MetodoPagoPlataforma {
+  TRANSFERENCIA
+  YAPE
+  PLIN
+  EFECTIVO
+  TARJETA
+  OTRO
+
+  @@schema("cobranza")
+}
+
+/// Cargo emitido a una empresa. Las mensualidades son únicas por empresa y periodo.
+model CobroPlataforma {
+  id               Int           @id @default(autoincrement())
+  empresaId        Int           @map("empresa_id")
+  concepto         ConceptoCobro
+  /// Primer día del mes cobrado (solo mensualidades)
+  periodo          DateTime?     @db.Date
+  descripcion      String        @db.VarChar(255)
+  subtotal         Decimal       @db.Decimal(10, 2)
+  igv              Decimal       @db.Decimal(10, 2)
+  total            Decimal       @db.Decimal(10, 2)
+  fechaEmision     DateTime      @map("fecha_emision") @db.Date
+  fechaVencimiento DateTime      @map("fecha_vencimiento") @db.Date
+  estado           EstadoCobro   @default(PENDIENTE)
+  cotizacionId     Int?          @map("cotizacion_id")
+  creadoPor        String        @map("creado_por") @db.VarChar(100)
+  fechaCreacion    DateTime      @default(now()) @map("fecha_creacion") @db.Timestamp(6)
+
+  empresa    Empresa          @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  cotizacion Cotizacion?      @relation(fields: [cotizacionId], references: [id], onDelete: SetNull)
+  pagos      PagoPlataforma[]
+  eventos    CobroEvento[]
+
+  @@unique([empresaId, concepto, periodo])
+  @@index([estado, fechaVencimiento])
+  @@index([empresaId])
+  @@map("cobros_plataforma")
+  @@schema("cobranza")
+}
+
+/// Pago recibido de un cobro (puede haber pagos parciales). Anular conserva el registro.
+model PagoPlataforma {
+  id            Int                  @id @default(autoincrement())
+  cobroId       Int                  @map("cobro_id")
+  fecha         DateTime             @db.Date
+  monto         Decimal              @db.Decimal(10, 2)
+  metodo        MetodoPagoPlataforma
+  /// N° de operación / voucher
+  referencia    String?              @db.VarChar(100)
+  notas         String?              @db.VarChar(255)
+  anulado       Boolean              @default(false)
+  registradoPor String               @map("registrado_por") @db.VarChar(100)
+  fechaRegistro DateTime             @default(now()) @map("fecha_registro") @db.Timestamp(6)
+
+  cobro CobroPlataforma @relation(fields: [cobroId], references: [id], onDelete: Cascade)
+
+  @@index([cobroId])
+  @@index([fecha])
+  @@map("pagos_plataforma")
+  @@schema("cobranza")
+}
+
+/// Trazabilidad de cada cobro: emisión, pagos, anulaciones y cambios (quién y cuándo).
+model CobroEvento {
+  id      Int      @id @default(autoincrement())
+  cobroId Int      @map("cobro_id")
+  /// CREADO, PAGO, PAGO_ANULADO, ANULADO, VENCIMIENTO
+  tipo    String   @db.VarChar(30)
+  detalle String   @db.VarChar(255)
+  usuario String   @db.VarChar(100)
+  fecha   DateTime @default(now()) @db.Timestamp(6)
+
+  cobro CobroPlataforma @relation(fields: [cobroId], references: [id], onDelete: Cascade)
+
+  @@index([cobroId, fecha])
+  @@index([fecha])
+  @@map("cobro_eventos")
+  @@schema("cobranza")
+}
+
+enum EstadoCotizacion {
+  BORRADOR
+  ENVIADA
+  ACEPTADA
+  RECHAZADA
+
+  @@schema("cobranza")
+}
+
+enum TipoItemCotizacion {
+  /// Recurrente (se suma a la mensualidad)
+  MENSUAL
+  /// Pago único al inicio (implementación, capacitación, migración…)
+  UNICO
+
+  @@schema("cobranza")
+}
+
+/// Cotización a un gimnasio (cliente actual o prospecto). Al aceptarla genera sus cobros.
+model Cotizacion {
+  id                         Int              @id @default(autoincrement())
+  /// COT-2026-001
+  numero                     String           @unique @db.VarChar(20)
+  fecha                      DateTime         @db.Date
+  validezDias                Int              @default(15) @map("validez_dias")
+  empresaId                  Int?             @map("empresa_id")
+  clienteNombre              String           @map("cliente_nombre") @db.VarChar(150)
+  clienteDocumento           String?          @map("cliente_documento") @db.VarChar(11)
+  contacto                   String?          @db.VarChar(150)
+  telefono                   String?          @db.VarChar(30)
+  email                      String?          @db.VarChar(150)
+  planId                     Int?             @map("plan_id")
+  aplicaIgv                  Boolean          @default(true) @map("aplica_igv")
+  /// La 1ra mensualidad se cobra junto con el pago inicial
+  primeraMensualidadAlInicio Boolean          @default(true) @map("primera_mensualidad_al_inicio")
+  descuentoMensualPct        Decimal          @default(0) @map("descuento_mensual_pct") @db.Decimal(5, 2)
+  descuentoUnicoPct          Decimal          @default(0) @map("descuento_unico_pct") @db.Decimal(5, 2)
+  estado                     EstadoCotizacion @default(BORRADOR)
+  notas                      String?          @db.VarChar(1000)
+  creadoPor                  String           @map("creado_por") @db.VarChar(100)
+  fechaCreacion              DateTime         @default(now()) @map("fecha_creacion") @db.Timestamp(6)
+  fechaModificacion          DateTime?        @map("fecha_modificacion") @db.Timestamp(6)
+
+  empresa Empresa?          @relation(fields: [empresaId], references: [id], onDelete: SetNull)
+  plan    PlanPlataforma?   @relation(fields: [planId], references: [id], onDelete: SetNull)
+  items   CotizacionItem[]
+  cobros  CobroPlataforma[]
+
+  @@index([estado])
+  @@map("cotizaciones")
+  @@schema("cobranza")
+}
+
+model CotizacionItem {
+  id             Int                @id @default(autoincrement())
+  cotizacionId   Int                @map("cotizacion_id")
+  tipo           TipoItemCotizacion
+  descripcion    String             @db.VarChar(255)
+  cantidad       Int                @default(1)
+  precioUnitario Decimal            @map("precio_unitario") @db.Decimal(10, 2)
+  orden          Int                @default(0)
+
+  cotizacion Cotizacion @relation(fields: [cotizacionId], references: [id], onDelete: Cascade)
+
+  @@index([cotizacionId, orden])
+  @@map("cotizacion_items")
+  @@schema("cobranza")
+}
+
+/// Lo que incluye un plan, en el orden en que se muestra (cotizaciones y panel).
+model PlanCaracteristica {
+  id     Int    @id @default(autoincrement())
+  planId Int    @map("plan_id")
+  texto  String @db.VarChar(255)
+  orden  Int    @default(0)
+
+  plan PlanPlataforma @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@index([planId, orden])
+  @@map("plan_caracteristicas")
+  @@schema("plataforma")
+}
+
+/// Marca visual de la empresa (1:1): color principal y tipografía de su panel, login y catálogo.
+/// Vacío = tema por defecto de Gym Manager. Se configura desde el panel central.
+model EmpresaApariencia {
+  empresaId         Int       @id @map("empresa_id")
+  /// Hex #RRGGBB
+  colorPrimario     String?   @map("color_primario") @db.VarChar(7)
+  /// Clave de src/lib/tipografias.ts (inter, poppins, montserrat…)
+  tipografia        String?   @db.VarChar(40)
+  fechaModificacion DateTime? @map("fecha_modificacion") @db.Timestamp(6)
+
+  empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+
+  @@map("empresa_apariencia")
+  @@schema("plataforma")
+}
+
+/// Credenciales de integraciones externas de la empresa (1:1). Si un campo está vacío
+/// se usa el valor global de las variables de entorno. Nunca se envían al navegador.
+model EmpresaIntegraciones {
+  empresaId         Int       @id @map("empresa_id")
+  facturacionRuc    String?   @map("facturacion_ruc") @db.VarChar(11)
+  facturacionApiKey String?   @map("facturacion_api_key") @db.VarChar(255)
+  consultaApiToken  String?   @map("consulta_api_token") @db.Text
+  mailFromName      String?   @map("mail_from_name") @db.VarChar(100)
+  fechaModificacion DateTime? @map("fecha_modificacion") @db.Timestamp(6)
+
+  empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+
+  @@map("empresa_integraciones")
+  @@schema("plataforma")
+}
+
+/// Auditoría de suspensiones y reactivaciones de una empresa.
+model EmpresaEstadoHistorial {
+  id        Int      @id @default(autoincrement())
+  empresaId Int      @map("empresa_id")
+  activo    Boolean
+  motivo    String?  @db.VarChar(255)
+  usuario   String   @db.VarChar(100)
+  fecha     DateTime @default(now()) @db.Timestamp(6)
+
+  empresa Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+
+  @@index([empresaId, fecha])
+  @@map("empresa_estado_historial")
+  @@schema("plataforma")
 }
 
 // ───────────────────────────── Seguridad ─────────────────────────────
 
 model Usuario {
   id                Int       @id @default(autoincrement())
-  username          String    @unique @db.VarChar(255)
+  empresaId         Int       @map("empresa_id")
+  username          String    @db.VarChar(255)
   password          String    @db.VarChar(255)
   rolId             Int       @map("rol_id")
   activo            Boolean   @default(true)
@@ -25,21 +419,30 @@ model Usuario {
   modificadoPor     String?   @map("modificado_por") @db.VarChar(50)
   fechaModificacion DateTime? @map("fecha_modificacion") @db.Timestamp(6)
 
-  rol Rol @relation(fields: [rolId], references: [id])
+  rol     Rol     @relation(fields: [rolId], references: [id])
+  empresa Empresa @relation(fields: [empresaId], references: [id])
 
+  @@unique([empresaId, username])
+  @@index([empresaId])
   @@map("usuarios")
+  @@schema("seguridad")
 }
 
 model Rol {
   id          Int     @id @default(autoincrement())
-  nombre      String  @unique @db.VarChar(100)
+  empresaId   Int     @map("empresa_id")
+  nombre      String  @db.VarChar(100)
   descripcion String? @db.VarChar(255)
   activo      Boolean @default(true)
 
   usuarios Usuario[]
   permisos RolPermiso[]
+  empresa  Empresa      @relation(fields: [empresaId], references: [id])
 
+  @@unique([empresaId, nombre])
+  @@index([empresaId])
   @@map("roles")
+  @@schema("seguridad")
 }
 
 model Permiso {
@@ -52,6 +455,7 @@ model Permiso {
   roles RolPermiso[]
 
   @@map("permisos")
+  @@schema("seguridad")
 }
 
 model RolPermiso {
@@ -63,6 +467,7 @@ model RolPermiso {
 
   @@id([rolId, permisoId])
   @@map("rol_permiso")
+  @@schema("seguridad")
 }
 
 // ───────────────────────────── Socios y planes ─────────────────────────────
@@ -70,13 +475,16 @@ model RolPermiso {
 enum EstadoSocio {
   ACTIVO
   INACTIVO
+
+  @@schema("membresias")
 }
 
 model Socio {
   id                Int         @id @default(autoincrement())
+  empresaId         Int         @map("empresa_id")
   nombreCompleto    String      @map("nombre_completo") @db.VarChar(150)
-  dni               String      @unique @db.VarChar(8)
-  ruc               String?     @unique @db.VarChar(11)
+  dni               String      @db.VarChar(8)
+  ruc               String?     @db.VarChar(11)
   razonSocial       String?     @map("razon_social") @db.VarChar(200)
   telefono          String?     @db.VarChar(15)
   email             String?     @db.VarChar(150)
@@ -91,18 +499,26 @@ model Socio {
   suscripciones Suscripcion[]
   asistencias   Asistencia[]
   ventas        Venta[]
+  empresa       Empresa       @relation(fields: [empresaId], references: [id])
 
+  @@unique([empresaId, dni])
+  @@unique([empresaId, ruc])
+  @@index([empresaId])
   @@map("socios")
+  @@schema("membresias")
 }
 
 enum EstadoMembresia {
   DISPONIBLE
   OCULTO
+
+  @@schema("membresias")
 }
 
 model Membresia {
   id                   Int             @id @default(autoincrement())
-  nombre               String          @unique @db.VarChar(100)
+  empresaId            Int             @map("empresa_id")
+  nombre               String          @db.VarChar(100)
   precio               Decimal         @db.Decimal(10, 2)
   precioCuota          Decimal?        @map("precio_cuota") @db.Decimal(10, 2)
   frecuenciaCobroDias  Int?            @map("frecuencia_cobro_dias")
@@ -119,18 +535,25 @@ model Membresia {
 
   suscripciones Suscripcion[]
   solicitudes   SolicitudMembresia[]
+  empresa       Empresa              @relation(fields: [empresaId], references: [id])
 
+  @@unique([empresaId, nombre])
+  @@index([empresaId])
   @@map("membresias")
+  @@schema("membresias")
 }
 
 enum EstadoPago {
   PAGADO
   PENDIENTE
   VENCIDO
+
+  @@schema("membresias")
 }
 
 model Suscripcion {
   id                  Int        @id @default(autoincrement())
+  empresaId           Int        @map("empresa_id")
   socioId             Int        @map("socio_id")
   membresiaId         Int        @map("membresia_id")
   fechaInicio         DateTime   @map("fecha_inicio") @db.Date
@@ -147,21 +570,28 @@ model Suscripcion {
   membresia      Membresia       @relation(fields: [membresiaId], references: [id])
   congelamientos Congelamiento[]
   pagos          Pago[]
+  empresa        Empresa         @relation(fields: [empresaId], references: [id])
 
   @@index([socioId])
+  @@index([empresaId])
   @@map("suscripciones")
+  @@schema("membresias")
 }
 
 model Congelamiento {
   id            Int      @id @default(autoincrement())
+  empresaId     Int      @map("empresa_id")
   suscripcionId Int      @map("suscripcion_id")
   fechaInicio   DateTime @map("fecha_inicio") @db.Date
   fechaFin      DateTime @map("fecha_fin") @db.Date
   motivo        String?  @db.VarChar(255)
 
   suscripcion Suscripcion @relation(fields: [suscripcionId], references: [id])
+  empresa     Empresa     @relation(fields: [empresaId], references: [id])
 
+  @@index([empresaId])
   @@map("congelamientos")
+  @@schema("membresias")
 }
 
 enum MetodoPago {
@@ -169,10 +599,13 @@ enum MetodoPago {
   TARJETA
   TRANSFERENCIA
   YAPE_PLIN
+
+  @@schema("caja")
 }
 
 model Pago {
   id            Int        @id @default(autoincrement())
+  empresaId     Int        @map("empresa_id")
   suscripcionId Int        @map("suscripcion_id")
   monto         Decimal    @db.Decimal(10, 2)
   fechaPago     DateTime   @map("fecha_pago") @db.Timestamp(6)
@@ -182,35 +615,48 @@ model Pago {
 
   suscripcion Suscripcion @relation(fields: [suscripcionId], references: [id])
   venta       Venta?      @relation(fields: [ventaId], references: [id])
+  empresa     Empresa     @relation(fields: [empresaId], references: [id])
 
+  @@index([empresaId])
   @@map("pagos")
+  @@schema("membresias")
 }
 
 model Asistencia {
   id               Int      @id @default(autoincrement())
+  empresaId        Int      @map("empresa_id")
   socioId          Int      @map("socio_id")
   fechaHoraIngreso DateTime @map("fecha_hora_ingreso") @db.Timestamp(6)
 
-  socio Socio @relation(fields: [socioId], references: [id])
+  socio   Socio   @relation(fields: [socioId], references: [id])
+  empresa Empresa @relation(fields: [empresaId], references: [id])
 
   @@index([fechaHoraIngreso])
+  @@index([empresaId])
   @@map("asistencias")
+  @@schema("membresias")
 }
 
 // ───────────────────────────── Productos e inventario ─────────────────────────────
 
 model CategoriaProducto {
-  id     Int     @id @default(autoincrement())
-  nombre String  @unique @db.VarChar(100)
-  activo Boolean @default(true)
+  id        Int     @id @default(autoincrement())
+  empresaId Int     @map("empresa_id")
+  nombre    String  @db.VarChar(100)
+  activo    Boolean @default(true)
 
   productos Producto[]
+  empresa   Empresa    @relation(fields: [empresaId], references: [id])
 
+  @@unique([empresaId, nombre])
+  @@index([empresaId])
   @@map("categorias_producto")
+  @@schema("inventario")
 }
 
 model Producto {
   id                Int       @id @default(autoincrement())
+  empresaId         Int       @map("empresa_id")
   nombre            String    @db.VarChar(150)
   categoriaId       Int?      @map("categoria_id")
   descripcion       String?   @db.VarChar(500)
@@ -225,22 +671,28 @@ model Producto {
   modificadoPor     String?   @map("modificado_por") @db.VarChar(50)
   fechaModificacion DateTime? @map("fecha_modificacion") @db.Timestamp(6)
 
-  categoria        CategoriaProducto?          @relation(fields: [categoriaId], references: [id])
-  detallesVenta    DetalleVenta[]
-  movimientos      MovimientoInventario[]
+  categoria         CategoriaProducto?         @relation(fields: [categoriaId], references: [id])
+  detallesVenta     DetalleVenta[]
+  movimientos       MovimientoInventario[]
   detallesSolicitud DetalleSolicitudProducto[]
+  empresa           Empresa                    @relation(fields: [empresaId], references: [id])
 
+  @@index([empresaId])
   @@map("productos")
+  @@schema("inventario")
 }
 
 enum TipoMovimientoInventario {
   ENTRADA
   SALIDA
   AJUSTE
+
+  @@schema("inventario")
 }
 
 model MovimientoInventario {
   id            Int                      @id @default(autoincrement())
+  empresaId     Int                      @map("empresa_id")
   productoId    Int                      @map("producto_id")
   tipo          TipoMovimientoInventario
   cantidad      Int
@@ -251,8 +703,11 @@ model MovimientoInventario {
   fechaCreacion DateTime                 @default(now()) @map("fecha_creacion") @db.Timestamp(6)
 
   producto Producto @relation(fields: [productoId], references: [id])
+  empresa  Empresa  @relation(fields: [empresaId], references: [id])
 
+  @@index([empresaId])
   @@map("movimientos_inventario")
+  @@schema("inventario")
 }
 
 // ───────────────────────────── Ventas y caja ─────────────────────────────
@@ -261,47 +716,53 @@ enum TipoComprobante {
   BOLETA
   FACTURA
   NOTA_VENTA
+
+  @@schema("ventas")
 }
 
 model Venta {
-  id                Int             @id @default(autoincrement())
-  sesionId          Int?            @map("sesion_id")
-  socioId           Int?            @map("socio_id")
-  fecha             DateTime        @default(now()) @db.Timestamp(6)
-  total             Decimal         @db.Decimal(10, 2)
-  totalEfectivo     Decimal         @default(0) @map("total_efectivo") @db.Decimal(10, 2)
-  metodoPago        MetodoPago?     @map("metodo_pago")
-  tipoComprobante   TipoComprobante @map("tipo_comprobante")
-  serie             String?         @db.VarChar(4)
-  correlativo       Int?
-  codigoHash        String?         @map("codigo_hash") @db.VarChar(100)
-  estadoSunat       String?         @map("estado_sunat") @db.VarChar(255)
-  clienteNombre     String?         @map("cliente_nombre") @db.VarChar(255)
-  clienteDocumento  String?         @map("cliente_documento") @db.VarChar(20)
-  enlacePdfTicket   String?         @map("enlace_pdf_ticket") @db.VarChar(500)
-  enlacePdfA4       String?         @map("enlace_pdf_a4") @db.VarChar(500)
-  enlaceXmlSinFirmar String?        @map("enlace_xml_sin_firmar") @db.VarChar(500)
-  enlaceXmlFirmado  String?         @map("enlace_xml_firmado") @db.VarChar(500)
-  activo            Boolean         @default(true)
-  motivoAnulacion   String?         @map("motivo_anulacion") @db.VarChar(255)
-  anuladoPor        String?         @map("anulado_por") @db.VarChar(100)
-  anuladoAt         DateTime?       @map("anulado_at") @db.Timestamp(6)
-  creadoPor         String?         @map("creado_por") @db.VarChar(50)
-  fechaCreacion     DateTime?       @map("fecha_creacion") @db.Timestamp(6)
-  modificadoPor     String?         @map("modificado_por") @db.VarChar(50)
-  fechaModificacion DateTime?       @map("fecha_modificacion") @db.Timestamp(6)
+  id                 Int             @id @default(autoincrement())
+  empresaId          Int             @map("empresa_id")
+  sesionId           Int?            @map("sesion_id")
+  socioId            Int?            @map("socio_id")
+  fecha              DateTime        @default(now()) @db.Timestamp(6)
+  total              Decimal         @db.Decimal(10, 2)
+  totalEfectivo      Decimal         @default(0) @map("total_efectivo") @db.Decimal(10, 2)
+  metodoPago         MetodoPago?     @map("metodo_pago")
+  tipoComprobante    TipoComprobante @map("tipo_comprobante")
+  serie              String?         @db.VarChar(4)
+  correlativo        Int?
+  codigoHash         String?         @map("codigo_hash") @db.VarChar(100)
+  estadoSunat        String?         @map("estado_sunat") @db.VarChar(255)
+  clienteNombre      String?         @map("cliente_nombre") @db.VarChar(255)
+  clienteDocumento   String?         @map("cliente_documento") @db.VarChar(20)
+  enlacePdfTicket    String?         @map("enlace_pdf_ticket") @db.VarChar(500)
+  enlacePdfA4        String?         @map("enlace_pdf_a4") @db.VarChar(500)
+  enlaceXmlSinFirmar String?         @map("enlace_xml_sin_firmar") @db.VarChar(500)
+  enlaceXmlFirmado   String?         @map("enlace_xml_firmado") @db.VarChar(500)
+  activo             Boolean         @default(true)
+  motivoAnulacion    String?         @map("motivo_anulacion") @db.VarChar(255)
+  anuladoPor         String?         @map("anulado_por") @db.VarChar(100)
+  anuladoAt          DateTime?       @map("anulado_at") @db.Timestamp(6)
+  creadoPor          String?         @map("creado_por") @db.VarChar(50)
+  fechaCreacion      DateTime?       @map("fecha_creacion") @db.Timestamp(6)
+  modificadoPor      String?         @map("modificado_por") @db.VarChar(50)
+  fechaModificacion  DateTime?       @map("fecha_modificacion") @db.Timestamp(6)
 
-  sesion      SesionCaja?          @relation(fields: [sesionId], references: [id])
-  socio       Socio?               @relation(fields: [socioId], references: [id])
+  sesion      SesionCaja?         @relation(fields: [sesionId], references: [id])
+  socio       Socio?              @relation(fields: [socioId], references: [id])
   detalles    DetalleVenta[]
   pagosVenta  PagoVenta[]
   pago        Pago?
   anulaciones LogAnulacion[]
   solicitudes SolicitudProducto[]
+  empresa     Empresa             @relation(fields: [empresaId], references: [id])
 
   @@index([fecha])
-  @@index([serie, correlativo])
+  @@index([empresaId, serie, correlativo])
+  @@index([empresaId])
   @@map("ventas")
+  @@schema("ventas")
 }
 
 model DetalleVenta {
@@ -316,6 +777,7 @@ model DetalleVenta {
   producto Producto @relation(fields: [productoId], references: [id])
 
   @@map("detalle_ventas")
+  @@schema("ventas")
 }
 
 model PagoVenta {
@@ -327,6 +789,7 @@ model PagoVenta {
   venta Venta @relation(fields: [ventaId], references: [id], onDelete: Cascade)
 
   @@map("pagos_venta")
+  @@schema("ventas")
 }
 
 enum EstadoSesion {
@@ -334,10 +797,13 @@ enum EstadoSesion {
   CUADRADA
   FALTANTE
   SOBRANTE
+
+  @@schema("caja")
 }
 
 model SesionCaja {
   id                 Int          @id @default(autoincrement())
+  empresaId          Int          @map("empresa_id")
   turno              String       @default("General") @db.VarChar(50)
   username           String       @db.VarChar(100)
   aperturaAt         DateTime     @default(now()) @map("apertura_at") @db.Timestamp(6)
@@ -354,17 +820,23 @@ model SesionCaja {
   movimientos MovimientoCaja[]
   ventas      Venta[]
   anulaciones LogAnulacion[]
+  empresa     Empresa          @relation(fields: [empresaId], references: [id])
 
+  @@index([empresaId])
   @@map("sesiones_caja")
+  @@schema("caja")
 }
 
 enum TipoMovimientoCaja {
   EGRESO
   RETIRO_FONDOS
+
+  @@schema("caja")
 }
 
 model MovimientoCaja {
   id            Int                @id @default(autoincrement())
+  empresaId     Int                @map("empresa_id")
   sesionId      Int                @map("sesion_id")
   tipo          TipoMovimientoCaja
   descripcion   String             @db.VarChar(255)
@@ -373,13 +845,17 @@ model MovimientoCaja {
   autorizadoPor String?            @map("autorizado_por") @db.VarChar(100)
   fecha         DateTime           @default(now()) @db.Timestamp(6)
 
-  sesion SesionCaja @relation(fields: [sesionId], references: [id])
+  sesion  SesionCaja @relation(fields: [sesionId], references: [id])
+  empresa Empresa    @relation(fields: [empresaId], references: [id])
 
+  @@index([empresaId])
   @@map("movimientos_caja")
+  @@schema("caja")
 }
 
 model LogAnulacion {
   id                    Int      @id @default(autoincrement())
+  empresaId             Int      @map("empresa_id")
   ventaId               Int      @map("venta_id")
   sesionId              Int?     @map("sesion_id")
   motivo                String   @db.VarChar(500)
@@ -387,10 +863,13 @@ model LogAnulacion {
   montoDevueltoEfectivo Decimal  @default(0) @map("monto_devuelto_efectivo") @db.Decimal(10, 2)
   fecha                 DateTime @default(now()) @db.Timestamp(6)
 
-  venta  Venta       @relation(fields: [ventaId], references: [id])
-  sesion SesionCaja? @relation(fields: [sesionId], references: [id])
+  venta   Venta       @relation(fields: [ventaId], references: [id])
+  sesion  SesionCaja? @relation(fields: [sesionId], references: [id])
+  empresa Empresa     @relation(fields: [empresaId], references: [id])
 
+  @@index([empresaId])
   @@map("log_anulaciones")
+  @@schema("caja")
 }
 
 // ───────────────────────────── Catálogo web / solicitudes online ─────────────────────────────
@@ -400,10 +879,13 @@ enum EstadoSolicitud {
   APROBADA
   RECHAZADA
   ENTREGADO
+
+  @@schema("web")
 }
 
 model SolicitudMembresia {
   id              Int             @id @default(autoincrement())
+  empresaId       Int             @map("empresa_id")
   dni             String          @db.VarChar(15)
   nombreCompleto  String          @map("nombre_completo") @db.VarChar(150)
   telefono        String?         @db.VarChar(15)
@@ -415,12 +897,16 @@ model SolicitudMembresia {
   fechaSolicitud  DateTime        @default(now()) @map("fecha_solicitud") @db.Timestamp(6)
 
   membresia Membresia @relation(fields: [membresiaId], references: [id])
+  empresa   Empresa   @relation(fields: [empresaId], references: [id])
 
+  @@index([empresaId])
   @@map("solicitudes_membresia")
+  @@schema("web")
 }
 
 model SolicitudProducto {
   id              Int             @id @default(autoincrement())
+  empresaId       Int             @map("empresa_id")
   dni             String          @db.VarChar(15)
   nombreCompleto  String          @map("nombre_completo") @db.VarChar(150)
   telefono        String?         @db.VarChar(15)
@@ -432,10 +918,13 @@ model SolicitudProducto {
   fechaSolicitud  DateTime        @default(now()) @map("fecha_solicitud") @db.Timestamp(6)
   ventaId         Int?            @map("venta_id")
 
-  venta Venta?                     @relation(fields: [ventaId], references: [id])
-  items DetalleSolicitudProducto[]
+  venta   Venta?                     @relation(fields: [ventaId], references: [id])
+  items   DetalleSolicitudProducto[]
+  empresa Empresa                    @relation(fields: [empresaId], references: [id])
 
+  @@index([empresaId])
   @@map("solicitudes_producto")
+  @@schema("web")
 }
 
 model DetalleSolicitudProducto {
@@ -449,19 +938,23 @@ model DetalleSolicitudProducto {
   solicitud SolicitudProducto? @relation(fields: [solicitudProductoId], references: [id], onDelete: Cascade)
 
   @@map("detalle_solicitud_producto")
+  @@schema("web")
 }
 
 model ConfiguracionWeb {
-  id           Int     @id @default(autoincrement())
-  logoUrl      String? @map("logo_url") @db.VarChar(255)
-  yapeNumber   String? @map("yape_number") @db.VarChar(9)
-  yapeTitular  String? @map("yape_titular") @db.VarChar(255)
-  numeroCuenta String? @map("numero_cuenta") @db.VarChar(255)
+  id            Int     @id @default(autoincrement())
+  empresaId     Int     @unique @map("empresa_id")
+  logoUrl       String? @map("logo_url") @db.VarChar(255)
+  yapeNumber    String? @map("yape_number") @db.VarChar(9)
+  yapeTitular   String? @map("yape_titular") @db.VarChar(255)
+  numeroCuenta  String? @map("numero_cuenta") @db.VarChar(255)
   cuentaTitular String? @map("cuenta_titular") @db.VarChar(255)
-  yapeNombre   String? @map("yape_nombre") @db.VarChar(255)
-  cciNumber    String? @map("cci_number") @db.VarChar(255)
+  yapeNombre    String? @map("yape_nombre") @db.VarChar(255)
+  cciNumber     String? @map("cci_number") @db.VarChar(255)
+  empresa       Empresa @relation(fields: [empresaId], references: [id])
 
   @@map("configuracion_web")
+  @@schema("web")
 }
 
 // ───────────────────────────── Tablas históricas del sistema anterior ─────────────────────────────
@@ -469,7 +962,8 @@ model ConfiguracionWeb {
 
 model CierreCajaLegacy {
   id                 Int       @id @default(autoincrement())
-  fecha              DateTime  @unique @db.Date
+  empresaId          Int       @map("empresa_id")
+  fecha              DateTime  @db.Date
   username           String    @db.VarChar(100)
   montoInicial       Decimal   @map("monto_inicial") @db.Decimal(10, 2)
   montoFinalEsperado Decimal?  @map("monto_final_esperado") @db.Decimal(10, 2)
@@ -480,27 +974,39 @@ model CierreCajaLegacy {
   createdAt          DateTime  @map("created_at") @db.Timestamp(6)
   closedAt           DateTime? @map("closed_at") @db.Timestamp(6)
   resumenJson        String?   @map("resumen_json") @db.Text
+  empresa            Empresa   @relation(fields: [empresaId], references: [id])
 
+  @@unique([empresaId, fecha])
+  @@index([empresaId])
   @@map("cierres_caja")
+  @@schema("caja")
 }
 
 model EgresoLegacy {
   id          Int      @id @default(autoincrement())
+  empresaId   Int      @map("empresa_id")
   descripcion String   @db.VarChar(255)
   monto       Decimal  @db.Decimal(10, 2)
   fecha       DateTime @db.Timestamp(6)
   username    String   @db.VarChar(100)
+  empresa     Empresa  @relation(fields: [empresaId], references: [id])
 
+  @@index([empresaId])
   @@map("egresos")
+  @@schema("caja")
 }
 
 model SliderWeb {
   id          Int     @id @default(autoincrement())
+  empresaId   Int     @map("empresa_id")
   imagenUrl   String  @map("imagen_url") @db.VarChar(255)
   titulo      String? @db.VarChar(255)
   descripcion String? @db.VarChar(500)
   enlaceUrl   String? @map("enlace_url") @db.VarChar(255)
   textoBoton  String? @map("texto_boton") @db.VarChar(255)
+  empresa     Empresa @relation(fields: [empresaId], references: [id])
 
+  @@index([empresaId])
   @@map("slider_web")
+  @@schema("web")
 }

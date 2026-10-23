@@ -49,3 +49,7 @@ next-env.d.ts
 # volcados de BD con datos personales
 /db
 /uploads_no_usados
+
+# configuración local de desarrollo (no subir)
+.env.local
+.env.*.local

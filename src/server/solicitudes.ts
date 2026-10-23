@@ -8,6 +8,8 @@ import { mailPedidoListo, mailSolicitudMembresiaRecibida, mailSolicitudProductoR
 import { crearSuscripcion } from "@/server/suscripciones";
 import { moverStock } from "@/server/inventario";
 import { registrarVenta } from "@/server/ventas";
+import { empresaActual } from "@/lib/tenant";
+import { verificarLimite } from "@/server/limites";
 
 async function operacionUsada(numero: string) {
   const [a, b] = await Promise.all([
@@ -33,7 +35,7 @@ export async function crearSolicitudMembresia(d: DatosCliente & { membresiaId: n
   const m = await prisma.membresia.findUnique({ where: { id: d.membresiaId } });
   if (!m || m.estado !== "DISPONIBLE" || !m.mostrarEnCatalogo) fail("El plan seleccionado no está disponible.");
   const sol = await prisma.solicitudMembresia.create({
-    data: {
+    data: { empresaId: await empresaActual(),
       dni: d.dni,
       nombreCompleto: d.nombreCompleto,
       telefono: d.telefono,
@@ -78,7 +80,7 @@ export async function crearSolicitudProducto(d: DatosCliente & { items: { produc
     itemsParaMail = items.map((i) => ({ cantidad: i.cantidad, precioUnitario: i.precioUnitario, nombre: i.producto.nombre }));
 
     const creado = await tx.solicitudProducto.create({
-      data: {
+      data: { empresaId: await empresaActual(),
         dni: d.dni,
         nombreCompleto: d.nombreCompleto,
         telefono: d.telefono,
@@ -125,10 +127,12 @@ export async function aprobarSolicitudMembresia(id: number, username: string) {
   if (!sol) fail("Solicitud no encontrada.");
   if (sol.estado !== "PENDIENTE") fail("La solicitud ya no se encuentra pendiente.");
 
-  let socio = await prisma.socio.findUnique({ where: { dni: sol.dni } });
+  let socio = await prisma.socio.findFirst({ where: { dni: sol.dni } });
+  // Un socio nuevo o reactivado cuenta para el límite del plan
+  if (!socio || socio.estado === "INACTIVO") await verificarLimite("socios");
   if (!socio) {
     socio = await prisma.socio.create({
-      data: {
+      data: { empresaId: await empresaActual(),
         dni: sol.dni,
         nombreCompleto: sol.nombreCompleto,
         telefono: sol.telefono,
@@ -179,7 +183,7 @@ export async function aprobarSolicitudProducto(id: number, username: string) {
 
     let ventaId = sol.ventaId;
     if (!ventaId) {
-      const socio = await tx.socio.findUnique({ where: { dni: sol.dni }, select: { id: true } });
+      const socio = await tx.socio.findFirst({ where: { dni: sol.dni }, select: { id: true } });
       const venta = await registrarVenta(tx, {
         socioId: socio?.id ?? null,
         pagos: [{ metodoPago: "YAPE_PLIN", monto: num(sol.total) }],

@@ -9,6 +9,9 @@ import { enviarComprobanteSunat } from "@/lib/integrations/facturacion";
 import type { MetodoPagoT, TipoComprobanteT } from "@/lib/constants";
 import { esProductoMembresia, requireSesionActiva, validarPinAdmin } from "@/server/caja";
 import { moverStock } from "@/server/inventario";
+import { empresaActual } from "@/lib/tenant";
+import { credencialesFacturacion } from "@/server/empresa";
+import { requerirModulo } from "@/server/requerir-modulo";
 
 export type NuevaVenta = {
   socioId?: number | null;
@@ -34,6 +37,8 @@ export async function registrarVenta(tx: Tx, v: NuevaVenta) {
   const metodos = new Set(v.pagos.map((p) => p.metodoPago));
   if (metodos.size !== v.pagos.length) fail("No repita el mismo método de pago.");
   if (v.pagos.some((p) => !(p.monto > 0))) fail("Cada pago debe ser mayor a cero.");
+  // Boletas y facturas solo con el módulo de facturación; si no, nota de venta
+  if (v.tipoComprobante !== "NOTA_VENTA") await requerirModulo("FACTURACION");
 
   const productos = await tx.producto.findMany({
     where: { id: { in: v.detalles.map((d) => d.productoId) } },
@@ -68,6 +73,7 @@ export async function registrarVenta(tx: Tx, v: NuevaVenta) {
 
   const venta = await tx.venta.create({
     data: {
+      empresaId: await empresaActual(),
       sesionId: sesion.id,
       socioId: v.socioId ?? null,
       fecha: nowLocal(),
@@ -117,6 +123,7 @@ export async function procesarComprobante(ventaId: number) {
     include: { socio: true, detalles: { include: { producto: true } } },
   });
   if (venta.tipoComprobante === "NOTA_VENTA") return venta;
+  await requerirModulo("FACTURACION");
 
   const esFactura = venta.tipoComprobante === "FACTURA";
   const serie = esFactura ? "F001" : "B001";
@@ -135,21 +142,24 @@ export async function procesarComprobante(ventaId: number) {
   if (!documento && venta.socio) documento = (esFactura ? venta.socio.ruc : venta.socio.dni) ?? "";
   if (!nombre && venta.socio) nombre = (esFactura ? venta.socio.razonSocial : venta.socio.nombreCompleto) ?? "";
 
-  const r = await enviarComprobanteSunat({
-    fecha: venta.fecha,
-    tipoComprobante: venta.tipoComprobante,
-    serie,
-    correlativo: numerada.correlativo!,
-    documento,
-    nombre,
-    detalles: venta.detalles.map((d) => ({
-      cantidad: d.cantidad,
-      precioUnitario: num(d.precioUnitario),
-      subtotal: num(d.subtotal),
-      productoId: d.productoId,
-      productoNombre: d.producto.nombre,
-    })),
-  });
+  const r = await enviarComprobanteSunat(
+    {
+      fecha: venta.fecha,
+      tipoComprobante: venta.tipoComprobante,
+      serie,
+      correlativo: numerada.correlativo!,
+      documento,
+      nombre,
+      detalles: venta.detalles.map((d) => ({
+        cantidad: d.cantidad,
+        precioUnitario: num(d.precioUnitario),
+        subtotal: num(d.subtotal),
+        productoId: d.productoId,
+        productoNombre: d.producto.nombre,
+      })),
+    },
+    await credencialesFacturacion(),
+  );
 
   return prisma.venta.update({ where: { id: ventaId }, data: r });
 }
@@ -165,6 +175,7 @@ export async function emitirDesdeNota(input: {
   if (!venta) fail("Venta no encontrada.");
   if (!venta.activo) fail("No se puede emitir comprobante sobre una venta anulada.");
   if (venta.tipoComprobante !== "NOTA_VENTA") fail(`Esta venta ya es un comprobante fiscal (${venta.tipoComprobante}).`);
+  await requerirModulo("FACTURACION");
 
   const documento = input.documento?.trim() || venta.clienteDocumento;
   const nombre = input.nombre?.trim() || venta.clienteNombre;
@@ -224,6 +235,7 @@ export async function anularVenta(input: { ventaId: number; motivo: string; pinA
 
     await tx.logAnulacion.create({
       data: {
+        empresaId: await empresaActual(),
         ventaId: venta.id,
         sesionId: sesion.id,
         motivo: input.motivo.trim(),

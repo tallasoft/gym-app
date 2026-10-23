@@ -4,7 +4,8 @@ import * as React from "react";
 import { CheckCircle2, ExternalLink, FileText, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { GYM, METODO_PAGO_LABEL, TIPO_COMPROBANTE_LABEL, type MetodoPagoT, type TipoComprobanteT } from "@/lib/constants";
+import { useEmpresa } from "@/components/app/app-shell";
+import { METODO_PAGO_LABEL, TIPO_COMPROBANTE_LABEL, type MetodoPagoT, type TipoComprobanteT } from "@/lib/constants";
 import { formatDateTime } from "@/lib/dates";
 import { formatMoney } from "@/lib/utils";
 
@@ -32,6 +33,8 @@ export function numeroComprobante(v: { id: number; serie: string | null; correla
 
 /** Ticket interno de 80 mm para impresora térmica. */
 export function TicketPrint({ venta }: { venta: TicketData }) {
+  const empresa = useEmpresa();
+  const GYM = { nombre: empresa.razonSocial || empresa.nombre, ruc: empresa.ruc, direccion: empresa.direccion };
   return (
     <div className="print-area w-[72mm] bg-white p-2 font-mono text-[11px] leading-snug text-black">
       <div className="text-center">

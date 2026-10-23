@@ -31,7 +31,7 @@ import {
 import { PageHeader } from "@/components/app/page-header";
 import { DataTable, Segmented, type Column } from "@/components/app/data-table";
 import { useAction } from "@/components/app/use-action";
-import { useCan } from "@/components/app/app-shell";
+import { useCan, useEmpresa } from "@/components/app/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -114,6 +114,7 @@ type Filtro = "todos" | "activos" | "inactivos";
 
 function UsuariosTab({ meId, usuarios, roles }: { meId: number; usuarios: UsuarioRow[]; roles: RolRow[] }) {
   const can = useCan();
+  const { slug } = useEmpresa();
   const { pending, exec } = useAction();
   const [filtro, setFiltro] = React.useState<Filtro>("activos");
   const [editando, setEditando] = React.useState<UsuarioRow | null>(null);
@@ -139,6 +140,8 @@ function UsuariosTab({ meId, usuarios, roles }: { meId: number; usuarios: Usuari
           <div className="min-w-0">
             <p className="font-medium">
               {u.username}
+              {/* Usuario completo con el que inicia sesión */}
+              <span className="font-normal text-muted-foreground">@{slug}</span>
               {u.id === meId && <span className="ml-1.5 text-xs font-normal text-muted-foreground">(tú)</span>}
             </p>
             {u.creadoPor && <p className="text-xs text-muted-foreground">Creado por {u.creadoPor}</p>}

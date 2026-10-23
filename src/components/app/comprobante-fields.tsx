@@ -8,6 +8,7 @@ import { Segmented } from "@/components/app/data-table";
 import { consultarDocumento } from "@/components/app/documento-lookup";
 import { TIPO_COMPROBANTE_LABEL, type TipoComprobanteT } from "@/lib/constants";
 import { validarComprobante } from "@/lib/sunat";
+import { useModulo } from "@/components/app/app-shell";
 
 export type ComprobanteValue = { tipo: TipoComprobanteT; documento: string; nombre: string };
 
@@ -27,6 +28,7 @@ export function ComprobanteFields({
   total: number;
 }) {
   const [loading, setLoading] = React.useState(false);
+  const facturacion = useModulo("FACTURACION");
   const esFactura = value.tipo === "FACTURA";
   const error = value.tipo === "NOTA_VENTA" ? null : validarComprobante(value.tipo, value.documento, value.nombre, total);
 
@@ -35,6 +37,16 @@ export function ComprobanteFields({
     const nombre = await consultarDocumento(doc);
     setLoading(false);
     if (nombre) onChange({ ...value, documento: doc, nombre });
+  }
+
+  // Sin facturación electrónica en el plan: solo nota de venta
+  if (!facturacion) {
+    return (
+      <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+        Se registrará como <span className="font-medium text-foreground">Nota de venta</span>. La facturación electrónica
+        SUNAT no está incluida en el plan del gimnasio.
+      </p>
+    );
   }
 
   return (

@@ -2,8 +2,12 @@ import "server-only";
 import nodemailer from "nodemailer";
 import { formatDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/utils";
+import { remitenteCorreo } from "@/server/empresa";
+import { empresaActualOpcional } from "@/lib/tenant";
+import { tieneModulo } from "@/server/modulos";
 
-const GYM = process.env.MAIL_FROM_NAME ?? "The Jungle Gym";
+/** Marcador del nombre del gimnasio en las plantillas; se reemplaza al enviar. */
+const GYM = "__GYM__";
 
 let transporter: nodemailer.Transporter | null = null;
 
@@ -22,8 +26,17 @@ function getTransporter() {
 export async function sendMail(to: string | null | undefined, subject: string, html: string) {
   const t = getTransporter();
   if (!t || !to) return;
+  // Solo gimnasios con el módulo de correos automáticos en su plan
+  const empresaId = await empresaActualOpcional();
+  if (empresaId && !(await tieneModulo("CORREOS", empresaId))) return;
   try {
-    const info = await t.sendMail({ from: `"${GYM}" <${process.env.MAIL_FROM}>`, to, subject, html });
+    const gym = await remitenteCorreo();
+    const info = await t.sendMail({
+      from: `"${gym}" <${process.env.MAIL_FROM}>`,
+      to,
+      subject,
+      html: html.replaceAll(GYM.toUpperCase(), gym.toUpperCase()).replaceAll(GYM, gym),
+    });
     console.log(`[email] Enviado a ${to} — MessageID: ${info.messageId}`);
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : String(e);
@@ -159,9 +172,7 @@ export async function mailSolicitudProductoRecibida(p: {
   items: { cantidad: number; precioUnitario: number; nombre: string }[];
 }) {
   const codigo = `SOL-${p.id}`;
-  const detalle = p.items.map(
-    (i) => [`${i.cantidad} × ${i.nombre}`, formatMoney(i.cantidad * i.precioUnitario)] as [string, string],
-  );
+  const detalle = p.items.map((i) => [`${i.cantidad} × ${i.nombre}`, formatMoney(i.cantidad * i.precioUnitario)] as [string, string]);
   await sendMail(
     p.email,
     `Pedido recibido — ${codigo}`,

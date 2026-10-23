@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 
-export function LoginForm({ next }: { next?: string }) {
+/** Usuario con el código del gimnasio (usuario@gimnasio) y contraseña. */
+export function LoginForm({ next, gimnasio }: { next?: string; gimnasio?: string }) {
   const [state, action, pending] = useActionState(login, undefined);
   const [show, setShow] = useState(false);
 
@@ -20,8 +21,19 @@ export function LoginForm({ next }: { next?: string }) {
           {state.error}
         </div>
       )}
-      <Field label="Usuario" htmlFor="username">
-        <Input id="username" name="username" autoComplete="username" autoFocus required className="h-10" />
+      <Field label="Usuario" htmlFor="usuario" hint={`Tu usuario y el código de tu gimnasio: usuario@${gimnasio ?? "gimnasio"}`}>
+        <Input
+          id="usuario"
+          name="usuario"
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder={`admin@${gimnasio ?? "mi-gimnasio"}`}
+          defaultValue={state?.usuario}
+          autoFocus
+          required
+          className="h-10"
+        />
       </Field>
       <Field label="Contraseña" htmlFor="password">
         <div className="relative">

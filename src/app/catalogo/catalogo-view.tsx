@@ -23,21 +23,22 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { GYM } from "@/lib/constants";
 import { cn, formatMoney, round2 } from "@/lib/utils";
 import { CheckoutDialog } from "./checkout-dialog";
+import { EmpresaPublicaProvider, useEmpresaPublica, type EmpresaPublica } from "./empresa-context";
 import type { CartItem, CheckoutTarget, DatosPago, PlanPublico, ProductoPublico, SliderPublico } from "./types";
 
-const CART_KEY = "thejungle_cart_v1";
+/** Carrito independiente por gimnasio. */
+const cartKey = (slug: string) => `gym_cart_v1:${slug}`;
 const MAX_POR_ITEM = 20;
 
 type Tab = "productos" | "planes";
 
 // ───────────────────────────── Carrito (localStorage) ─────────────────────────────
 
-function leerCarrito(): CartItem[] {
+function leerCarrito(slug: string): CartItem[] {
   try {
-    const raw = window.localStorage.getItem(CART_KEY);
+    const raw = window.localStorage.getItem(cartKey(slug));
     if (!raw) return [];
     const data = JSON.parse(raw) as unknown;
     if (!Array.isArray(data)) return [];
@@ -50,14 +51,14 @@ function leerCarrito(): CartItem[] {
   }
 }
 
-function useCarrito(productos: ProductoPublico[]) {
+function useCarrito(productos: ProductoPublico[], slug: string) {
   const [items, setItems] = React.useState<CartItem[]>([]);
   const [listo, setListo] = React.useState(false);
 
   // Carga inicial: se reconcilia con el catálogo actual (precios, stock, productos retirados).
   React.useEffect(() => {
     const porId = new Map(productos.map((p) => [p.id, p]));
-    const reconciliado = leerCarrito()
+    const reconciliado = leerCarrito(slug)
       .map((i) => {
         const p = porId.get(i.productoId);
         if (!p) return null;
@@ -69,16 +70,16 @@ function useCarrito(productos: ProductoPublico[]) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setItems(reconciliado);
     setListo(true);
-  }, [productos]);
+  }, [productos, slug]);
 
   React.useEffect(() => {
     if (!listo) return;
     try {
-      window.localStorage.setItem(CART_KEY, JSON.stringify(items));
+      window.localStorage.setItem(cartKey(slug), JSON.stringify(items));
     } catch {
       // Almacenamiento no disponible (modo privado): el carrito funciona solo en memoria.
     }
-  }, [items, listo]);
+  }, [items, listo, slug]);
 
   const agregar = React.useCallback((p: ProductoPublico, cantidad = 1) => {
     setItems((prev) => {
@@ -111,7 +112,15 @@ function useCarrito(productos: ProductoPublico[]) {
 
 // ───────────────────────────── Vista principal ─────────────────────────────
 
-export function CatalogoView({
+export function CatalogoView({ empresa, ...props }: Parameters<typeof CatalogoContenido>[0] & { empresa: EmpresaPublica }) {
+  return (
+    <EmpresaPublicaProvider empresa={empresa}>
+      <CatalogoContenido {...props} />
+    </EmpresaPublicaProvider>
+  );
+}
+
+function CatalogoContenido({
   pago,
   sliders,
   productos,
@@ -125,7 +134,8 @@ export function CatalogoView({
   const [tab, setTab] = React.useState<Tab>(productos.length === 0 && planes.length > 0 ? "planes" : "productos");
   const [cartOpen, setCartOpen] = React.useState(false);
   const [checkout, setCheckout] = React.useState<CheckoutTarget | null>(null);
-  const carrito = useCarrito(productos);
+  const empresa = useEmpresaPublica();
+  const carrito = useCarrito(productos, empresa.slug);
   const contenidoRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
@@ -260,6 +270,7 @@ function Navbar({
   unidades: number;
   onCart: () => void;
 }) {
+  const GYM = useEmpresaPublica();
   return (
     <header className="sticky top-0 z-40 border-b border-white/10 bg-zinc-950/85 text-white backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 sm:px-6">
@@ -312,6 +323,7 @@ function Navbar({
 // ───────────────────────────── Hero / slider ─────────────────────────────
 
 function Hero({ sliders, onTab }: { sliders: SliderPublico[]; onTab: (t: Tab) => void }) {
+  const GYM = useEmpresaPublica();
   const [idx, setIdx] = React.useState(0);
   const [pausa, setPausa] = React.useState(false);
   const n = sliders.length;
@@ -333,7 +345,7 @@ function Hero({ sliders, onTab }: { sliders: SliderPublico[]; onTab: (t: Tab) =>
         <div className="relative mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:py-28">
           <p className="text-xs font-semibold tracking-[0.35em] text-emerald-400">{GYM.nombre}</p>
           <h1 className="mt-4 max-w-2xl text-4xl leading-[1.05] font-extrabold tracking-tight sm:text-6xl">
-            Entrena sin límites. <span className="text-emerald-400">Vive la jungla.</span>
+            Entrena sin límites. <span className="text-emerald-400">Supera tus límites.</span>
           </h1>
           <p className="mt-5 max-w-xl text-lg text-zinc-300">
             Elige tu plan, compra tus suplementos y accesorios en línea y recógelos en recepción.
@@ -752,6 +764,7 @@ function CartSheet({
 // ───────────────────────────── Footer ─────────────────────────────
 
 function Footer() {
+  const GYM = useEmpresaPublica();
   return (
     <footer className="border-t bg-zinc-950 text-zinc-400">
       <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-10 text-sm sm:flex-row sm:items-center sm:justify-between sm:px-6">
