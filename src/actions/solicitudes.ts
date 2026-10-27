@@ -13,6 +13,7 @@ import {
 } from "@/server/solicitudes";
 
 const idSchema = z.number().int().positive("Solicitud inválida");
+const motivoSchema = z.string().trim().max(500).optional();
 
 function revalidar() {
   revalidatePath("/solicitudes");
@@ -30,10 +31,10 @@ export async function aprobarMembresia(id: number) {
   });
 }
 
-export async function rechazarMembresia(id: number) {
+export async function rechazarMembresia(id: number, motivo?: string) {
   return run(async () => {
     await requireUser("solicitudes:aprobar");
-    await rechazarSolicitudMembresia(idSchema.parse(id));
+    await rechazarSolicitudMembresia(idSchema.parse(id), motivoSchema.parse(motivo));
     revalidar();
   });
 }
@@ -48,10 +49,10 @@ export async function aprobarProducto(id: number) {
   });
 }
 
-export async function rechazarProducto(id: number) {
+export async function rechazarProducto(id: number, motivo?: string) {
   return run(async () => {
     await requireUser("solicitudes:aprobar");
-    await rechazarSolicitudProducto(idSchema.parse(id));
+    await rechazarSolicitudProducto(idSchema.parse(id), motivoSchema.parse(motivo));
     revalidar();
     revalidatePath("/productos");
   });

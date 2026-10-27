@@ -159,7 +159,7 @@ export async function aprobarSolicitudMembresia(id: number, username: string) {
   return prisma.solicitudMembresia.update({ where: { id }, data: { estado: "APROBADA" } });
 }
 
-export async function rechazarSolicitudMembresia(id: number) {
+export async function rechazarSolicitudMembresia(id: number, motivo?: string) {
   const sol = await prisma.solicitudMembresia.findUnique({ where: { id }, include: { membresia: true } });
   if (!sol) fail("Solicitud no encontrada.");
   if (sol.estado !== "PENDIENTE") fail("La solicitud ya no se encuentra pendiente.");
@@ -169,6 +169,7 @@ export async function rechazarSolicitudMembresia(id: number) {
     nombreCompleto: updated.nombreCompleto,
     email: updated.email,
     nombrePlan: sol.membresia.nombre,
+    motivo,
   });
 
   return updated;
@@ -229,12 +230,13 @@ async function liberarStock(id: number, estado: "RECHAZADA") {
   });
 }
 
-export async function rechazarSolicitudProducto(id: number) {
+export async function rechazarSolicitudProducto(id: number, motivo?: string) {
   const result = await liberarStock(id, "RECHAZADA");
   await mailSolicitudProductoRechazada({
     id: result.id,
     nombreCompleto: result.nombreCompleto,
     email: result.email,
+    motivo,
   });
   return result;
 }

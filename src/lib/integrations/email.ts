@@ -118,12 +118,13 @@ export async function mailPedidoListo(p: {
   );
   await sendMail(
     p.email,
-    `Tu pedido SOL-${p.id} está listo para recoger`,
+    `¡Pago verificado! Tu pedido SOL-${p.id} está listo para recoger`,
     layout(
       "¡Tu pedido fue aprobado!",
-      `<p>Hola <b>${p.nombreCompleto}</b>,</p><p>Tu pago fue verificado. Acércate a recepción con este código:</p>
-      <div style="font-size:28px;font-weight:700;letter-spacing:3px;text-align:center;padding:16px;background:#ecfdf5;color:#065f46;border-radius:8px">SOL-${p.id}</div>
-      ${rows([...detalle, ["Total", formatMoney(p.total)]])}`,
+      `<p>Hola <b>${p.nombreCompleto}</b>,</p><p>Tu pago ha sido validado exitosamente y tus productos ya están preparados. Ya puedes acercarte a recepción con tu DNI y este código de retiro:</p>
+      <div style="font-size:26px;font-weight:700;letter-spacing:2px;text-align:center;padding:16px;background:#ecfdf5;color:#065f46;border-radius:8px;border:2px solid #a7f3d0">CÓDIGO DE RETIRO: SOL-${p.id}</div>
+      ${rows([...detalle, ["Total", formatMoney(p.total)]])}
+      <p style="color:#065f46;font-size:13px;font-weight:600">✅ Acércate a recepción presentando tu DNI físico para entregarte tus productos.</p>`,
     ),
   );
 }
@@ -135,7 +136,7 @@ export async function mailPedidoListo(p: {
 export async function mailSolicitudMembresiaRecibida(p: {
   id: number;
   nombreCompleto: string;
-  email: string;
+  email: string | null;
   nombrePlan: string;
   duracionDias: number;
   precio: number;
@@ -161,12 +162,12 @@ export async function mailSolicitudMembresiaRecibida(p: {
 
 /**
  * Se envía en el momento en que el cliente envía el pedido de productos.
- * Le confirma que recibimos su pedido y le da el código SOL-XXX para recoger en recepción.
+ * Confirma registro y aclara que está en validación, sin autorizar recogida todavía.
  */
 export async function mailSolicitudProductoRecibida(p: {
   id: number;
   nombreCompleto: string;
-  email: string;
+  email: string | null;
   total: number;
   numeroOperacion: string;
   items: { cantidad: number; precioUnitario: number; nombre: string }[];
@@ -175,40 +176,76 @@ export async function mailSolicitudProductoRecibida(p: {
   const detalle = p.items.map((i) => [`${i.cantidad} × ${i.nombre}`, formatMoney(i.cantidad * i.precioUnitario)] as [string, string]);
   await sendMail(
     p.email,
-    `Pedido recibido — ${codigo}`,
+    `Solicitud de pedido en validación — ${codigo}`,
     layout(
-      "Recibimos tu pedido",
+      "Recibimos tu solicitud de pedido",
       `<p>Hola <b>${p.nombreCompleto}</b>,</p>
-      <p>Tu pedido fue registrado. Validaremos tu pago y separaremos los productos. Guarda este código para recogerlos en recepción:</p>
-      <div style="font-size:28px;font-weight:700;letter-spacing:3px;text-align:center;padding:16px;background:#ecfdf5;color:#065f46;border-radius:8px">${codigo}</div>
+      <p>Tu pedido y comprobante han sido registrados. Nuestro equipo está verificando la acreditación del pago en cuenta.</p>
+      <div style="font-size:18px;font-weight:700;letter-spacing:1px;text-align:center;padding:12px;background:#f4f4f5;color:#3f3f46;border-radius:8px;border:1px solid #e4e4e7">N° de seguimiento: ${codigo}</div>
       ${rows([...detalle, ["Total", formatMoney(p.total)], ["N° de operación", p.numeroOperacion]])}
-      <p style="color:#71717a;font-size:13px">Cuando tu pago sea verificado recibirás otro correo avisándote que el pedido está listo para recoger.</p>`,
+      <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:12px;margin-top:16px;color:#92400e;font-size:13px">
+        ⚠️ <b>Aviso de entrega:</b> Por favor <b>no acudas a recepción todavía</b>. En cuanto administración verifique el pago, recibirás un segundo correo confirmando que tu <b>Pedido está Aprobado y Listo para entrega</b>.
+      </div>`,
     ),
   );
 }
 
-export async function mailSolicitudMembresiaRechazada(p: { nombreCompleto: string; email: string; nombrePlan: string }) {
+export async function mailSolicitudMembresiaRechazada(p: {
+  nombreCompleto: string;
+  email: string | null;
+  nombrePlan: string;
+  motivo?: string | null;
+}) {
+  const motivoBlock = p.motivo
+    ? `<div style="background:#fff1f2;border:1px solid #fecdd3;border-left:4px solid #e11d48;padding:14px 16px;margin:18px 0;border-radius:8px">
+        <div style="font-size:11px;font-weight:700;color:#9f1239;text-transform:uppercase;letter-spacing:0.5px">Motivo indicado por recepción:</div>
+        <div style="font-size:14px;color:#881337;font-weight:600;margin-top:4px">${p.motivo}</div>
+      </div>`
+    : "";
+
   await sendMail(
     p.email,
-    `Solicitud de membresía rechazada — ${p.nombrePlan}`,
+    `Solicitud de membresía no aprobada — ${p.nombrePlan}`,
     layout(
-      "Hubo un problema con tu solicitud",
+      "Información sobre tu solicitud",
       `<p>Hola <b>${p.nombreCompleto}</b>,</p>
-      <p>Lamentamos informarte que tu solicitud para el plan <b>${p.nombrePlan}</b> no pudo ser procesada o el pago no pudo ser verificado.</p>
-      <p>Si crees que esto es un error o necesitas ayuda, por favor contáctanos o acércate a recepción.</p>`,
+      <p>Te informamos que tu solicitud para la membresía <b>${p.nombrePlan}</b> no pudo ser procesada en esta ocasión.</p>
+      ${motivoBlock}
+      <p style="font-size:13px;color:#52525b;line-height:1.6">
+        <b>¿Qué puedes hacer?</b><br/>
+        • Si ya realizaste el pago y crees que hubo una confusión con el comprobante, acércate a recepción con tu DNI o contáctanos por WhatsApp para validarlo.<br/>
+        • Si el comprobante estaba borroso o el monto no coincidía, puedes generar una nueva solicitud desde la web adjuntando el comprobante correcto.
+      </p>`,
     ),
   );
 }
 
-export async function mailSolicitudProductoRechazada(p: { id: number; nombreCompleto: string; email: string }) {
+export async function mailSolicitudProductoRechazada(p: {
+  id: number;
+  nombreCompleto: string;
+  email: string | null;
+  motivo?: string | null;
+}) {
+  const motivoBlock = p.motivo
+    ? `<div style="background:#fff1f2;border:1px solid #fecdd3;border-left:4px solid #e11d48;padding:14px 16px;margin:18px 0;border-radius:8px">
+        <div style="font-size:11px;font-weight:700;color:#9f1239;text-transform:uppercase;letter-spacing:0.5px">Motivo indicado por recepción:</div>
+        <div style="font-size:14px;color:#881337;font-weight:600;margin-top:4px">${p.motivo}</div>
+      </div>`
+    : "";
+
   await sendMail(
     p.email,
-    `Pedido rechazado — SOL-${p.id}`,
+    `Pedido SOL-${p.id} no aprobado — Información importante`,
     layout(
-      "Hubo un problema con tu pedido",
+      "Información sobre tu pedido",
       `<p>Hola <b>${p.nombreCompleto}</b>,</p>
-      <p>Lamentamos informarte que tu pedido <b>SOL-${p.id}</b> ha sido cancelado porque no pudimos verificar el pago o hubo un problema con la solicitud.</p>
-      <p>Si crees que esto es un error o necesitas ayuda, por favor contáctanos o acércate a recepción.</p>`,
+      <p>Te informamos que tu pedido <b>SOL-${p.id}</b> no pudo ser validado.</p>
+      ${motivoBlock}
+      <p style="font-size:13px;color:#52525b;line-height:1.6">
+        <b>El stock reservado ha sido liberado al inventario.</b><br/>
+        • Si la transferencia fue realizada y tienes el voucher bancario, comunícate con recepción o por WhatsApp para verificarlo.<br/>
+        • También puedes realizar un nuevo pedido desde nuestro catálogo web con el comprobante adecuado.
+      </p>`,
     ),
   );
 }

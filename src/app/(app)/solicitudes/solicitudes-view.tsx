@@ -28,6 +28,7 @@ import { DataTable, Segmented, type Column } from "@/components/app/data-table";
 import { useAction } from "@/components/app/use-action";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/input";
 import {
   Dialog,
   DialogBody,
@@ -133,7 +134,7 @@ export function SolicitudesView({
     window.history.replaceState(null, "", url.toString());
   }
 
-  function ejecutar() {
+  function ejecutar(motivoRechazo?: string) {
     if (!confirm) return;
     const { accion, tipo, row } = confirm;
     const codigo = `SOL-${row.id}`;
@@ -141,11 +142,11 @@ export function SolicitudesView({
       tipo === "membresia"
         ? accion === "aprobar"
           ? () => aprobarMembresia(row.id)
-          : () => rechazarMembresia(row.id)
+          : () => rechazarMembresia(row.id, motivoRechazo)
         : accion === "aprobar"
           ? () => aprobarProducto(row.id)
           : accion === "rechazar"
-            ? () => rechazarProducto(row.id)
+            ? () => rechazarProducto(row.id, motivoRechazo)
             : () => entregarProducto(row.id);
     const success =
       accion === "aprobar"
@@ -153,7 +154,7 @@ export function SolicitudesView({
           ? `${codigo} aprobada. Se registró la suscripción del socio.`
           : `${codigo} aprobada. Se registró la venta.`
         : accion === "rechazar"
-          ? `${codigo} rechazada.`
+          ? `${codigo} rechazada. Se envió notificación al cliente con el motivo.`
           : `${codigo} marcada como entregada.`;
     void exec(fn, { success, onSuccess: () => setConfirm(null) });
   }
@@ -557,6 +558,14 @@ function AccionesPendiente({
 
 // ───────────────────────────── Confirmación ─────────────────────────────
 
+const MOTIVOS_RECHAZO_SUGERIDOS = [
+  "Comprobante ilegible o incompleto",
+  "Monto transferido no coincide con el total",
+  "N° de operación no encontrado en la cuenta",
+  "Comprobante duplicado o ya utilizado",
+  "Operación bancaria no autorizada / inválida",
+];
+
 function ConfirmDialog({
   confirm,
   pending,
@@ -568,10 +577,18 @@ function ConfirmDialog({
   pending: boolean;
   cajaAbierta: boolean;
   onClose: () => void;
-  onConfirm: () => void;
+  onConfirm: (motivo?: string) => void;
 }) {
   const [last, setLast] = React.useState<Pendiente | null>(confirm);
-  if (confirm && confirm !== last) setLast(confirm);
+  const [motivo, setMotivo] = React.useState("");
+
+  React.useEffect(() => {
+    if (confirm) {
+      setLast(confirm);
+      setMotivo("");
+    }
+  }, [confirm]);
+
   const c = confirm ?? last;
 
   let title = "";
@@ -627,17 +644,67 @@ function ConfirmDialog({
       );
     } else if (c.accion === "rechazar") {
       title = `Rechazar ${codigo}`;
-      label = "Rechazar";
+      label = "Rechazar solicitud";
       destructive = true;
       body = (
-        <>
+        <div className="space-y-3.5">
           <p>
             {c.tipo === "producto"
-              ? "La solicitud se marcará como rechazada y el stock reservado volverá al inventario."
-              : "La solicitud se marcará como rechazada. Esta acción no se puede deshacer."}
+              ? "La solicitud se marcará como rechazada y el stock reservado volverá al inventario disponible."
+              : "La solicitud de membresía se marcará como rechazada."}
           </p>
           {resumen}
-        </>
+
+          <div className="space-y-2 rounded-lg border border-destructive/20 bg-destructive/5 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-foreground">
+                Motivo del rechazo <span className="text-destructive">*</span>
+              </label>
+              {c.row.email && (
+                <span className="text-[11px] text-muted-foreground truncate max-w-[180px]" title={c.row.email}>
+                  Envío a: {c.row.email}
+                </span>
+              )}
+            </div>
+
+            <p className="text-[11px] text-muted-foreground">
+              Selecciona una opción rápida o escribe el motivo detallado:
+            </p>
+
+            <div className="flex flex-wrap gap-1.5">
+              {MOTIVOS_RECHAZO_SUGERIDOS.map((sug) => (
+                <button
+                  key={sug}
+                  type="button"
+                  onClick={() => setMotivo(sug)}
+                  className={cn(
+                    "rounded-md border px-2 py-1 text-[11px] font-medium transition-colors text-left",
+                    motivo === sug
+                      ? "border-destructive bg-destructive/15 text-destructive font-semibold shadow-xs"
+                      : "border-border/60 bg-background hover:bg-muted text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {sug}
+                </button>
+              ))}
+            </div>
+
+            <Textarea
+              value={motivo}
+              onChange={(e) => setMotivo(e.target.value)}
+              placeholder="Escribe el motivo del rechazo (ej: El monto del comprobante no coincide con el total o la imagen no es legible)..."
+              className="min-h-20 text-xs resize-none bg-background"
+              maxLength={500}
+            />
+
+            <p className="text-[11px] text-muted-foreground flex items-center gap-1.5 pt-0.5">
+              <span>✉️</span>
+              {c.row.email
+                ? "Este motivo se enviará por correo electrónico al cliente para que sepa cómo subsanarlo."
+                : "El cliente no ingresó correo, pero el motivo quedará para registro de recepción."}
+            </p>
+          </div>
+        </div>
       );
     } else {
       title = `Entregar ${codigo}`;
@@ -653,7 +720,7 @@ function ConfirmDialog({
 
   return (
     <Dialog open={!!confirm} onOpenChange={(o) => !o && !pending && onClose()}>
-      <DialogContent size="sm">
+      <DialogContent size={c?.accion === "rechazar" ? "md" : "sm"}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {destructive && <AlertTriangle className="size-4 text-destructive" />}
@@ -668,8 +735,8 @@ function ConfirmDialog({
           <Button
             variant={destructive ? "destructive" : "default"}
             loading={pending}
-            disabled={c?.accion === "aprobar" && !cajaAbierta}
-            onClick={onConfirm}
+            disabled={(c?.accion === "aprobar" && !cajaAbierta) || (c?.accion === "rechazar" && !motivo.trim())}
+            onClick={() => onConfirm(motivo.trim())}
           >
             {label}
           </Button>

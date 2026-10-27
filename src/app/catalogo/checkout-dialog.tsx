@@ -2,8 +2,10 @@
 
 import * as React from "react";
 import {
+  AlertCircle,
   Building2,
   CheckCircle2,
+  Clock,
   Copy,
   ImagePlus,
   Loader2,
@@ -66,7 +68,11 @@ export function CheckoutDialog({
 
   return (
     <Dialog open={!!target} onOpenChange={(o) => !enviando && onOpenChange(o)}>
-      <DialogContent size="xl" onInteractOutside={(e) => e.preventDefault()}>
+      <DialogContent
+        size="xl"
+        className="w-[calc(100vw-1rem)] sm:w-[calc(100%-2rem)] max-h-[96dvh] sm:max-h-[92vh] p-0 overflow-hidden"
+        onInteractOutside={(e) => e.preventDefault()}
+      >
         {/* El contenido se desmonta al cerrar, por lo que su estado se reinicia en cada apertura. */}
         {target && (
           <CheckoutBody
@@ -194,48 +200,52 @@ function CheckoutBody({
   if (codigo) return <Exito codigo={codigo} tipo={target.tipo} onClose={onClose} />;
 
   return (
-      <form onSubmit={enviar} className="flex min-h-0 flex-col" noValidate>
-        <DialogHeader>
-          <DialogTitle>{target.tipo === "plan" ? `Adquirir plan ${target.plan.nombre}` : "Finalizar pedido"}</DialogTitle>
-          <DialogDescription>
-            Realiza el pago por Yape o transferencia y adjunta la captura. Validaremos tu pago a la brevedad.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody className="grid gap-6 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+    <form onSubmit={enviar} className="flex min-h-0 flex-1 flex-col" noValidate>
+      <DialogHeader className="px-4 py-3.5 sm:px-6 sm:pt-5 sm:pb-4 pr-10 sm:pr-12">
+        <DialogTitle className="text-base sm:text-lg">
+          {target.tipo === "plan" ? `Adquirir plan ${target.plan.nombre}` : "Finalizar pedido"}
+        </DialogTitle>
+        <DialogDescription className="text-xs sm:text-sm">
+          Realiza el pago por Yape o transferencia y adjunta la captura. Validaremos tu pago a la brevedad.
+        </DialogDescription>
+      </DialogHeader>
+
+      <DialogBody className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
+        <div className="grid gap-5 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:gap-6">
           {/* Resumen + datos de pago */}
-          <div className="space-y-4">
-            <div className="rounded-xl border bg-muted/30 p-4">
-              <p className="mb-3 flex items-center gap-2 text-sm font-medium">
+          <div className="space-y-3.5 sm:space-y-4">
+            <div className="rounded-xl border bg-muted/30 p-3.5 sm:p-4">
+              <p className="mb-2.5 sm:mb-3 flex items-center gap-2 text-xs sm:text-sm font-medium">
                 <Receipt className="size-4 text-primary" /> Resumen
               </p>
               {target.tipo === "plan" ? (
-                <div className="flex justify-between gap-3 text-sm">
-                  <span>
+                <div className="flex justify-between gap-3 text-xs sm:text-sm">
+                  <span className="font-medium">
                     {target.plan.nombre}
-                    <span className="block text-xs text-muted-foreground">{target.plan.duracionDias} días</span>
+                    <span className="block text-[11px] sm:text-xs text-muted-foreground font-normal">{target.plan.duracionDias} días</span>
                   </span>
-                  <span className="tabular font-medium">{formatMoney(target.plan.precio)}</span>
+                  <span className="tabular font-semibold text-foreground">{formatMoney(target.plan.precio)}</span>
                 </div>
               ) : (
-                <ul className="max-h-40 space-y-1.5 overflow-y-auto text-sm">
+                <ul className="max-h-32 sm:max-h-40 space-y-1.5 overflow-y-auto text-xs sm:text-sm pr-1">
                   {target.items.map((i) => (
-                    <li key={i.productoId} className="flex justify-between gap-3">
+                    <li key={i.productoId} className="flex justify-between gap-2.5">
                       <span className="min-w-0 truncate">
-                        <span className="tabular text-muted-foreground">{i.cantidad}×</span> {i.nombre}
+                        <span className="tabular text-muted-foreground font-medium">{i.cantidad}×</span> {i.nombre}
                       </span>
-                      <span className="tabular shrink-0">{formatMoney(i.precio * i.cantidad)}</span>
+                      <span className="tabular shrink-0 font-medium">{formatMoney(i.precio * i.cantidad)}</span>
                     </li>
                   ))}
                 </ul>
               )}
-              <div className="mt-3 flex items-baseline justify-between border-t pt-3">
-                <span className="text-sm text-muted-foreground">Total a pagar</span>
-                <span className="tabular text-2xl font-bold tracking-tight text-primary">{formatMoney(total)}</span>
+              <div className="mt-3 flex items-baseline justify-between border-t pt-2.5 sm:pt-3">
+                <span className="text-xs sm:text-sm text-muted-foreground font-medium">Total a pagar</span>
+                <span className="tabular text-xl sm:text-2xl font-bold tracking-tight text-primary">{formatMoney(total)}</span>
               </div>
             </div>
 
             {tienePago ? (
-              <div className="space-y-3">
+              <div className="space-y-2.5 sm:space-y-3">
                 {pago.yapeNumber && (
                   <MedioPago
                     icon={<Smartphone />}
@@ -260,19 +270,19 @@ function CheckoutBody({
                 )}
               </div>
             ) : (
-              <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+              <p className="rounded-lg border border-dashed p-3 sm:p-4 text-xs sm:text-sm text-muted-foreground">
                 Consulta los medios de pago en recepción.
               </p>
             )}
-            <p className="flex items-start gap-2 text-xs text-muted-foreground">
+            <p className="flex items-start gap-2 text-[11px] sm:text-xs text-muted-foreground">
               <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-primary" />
               Tus datos se usan únicamente para validar el pago y registrar tu pedido.
             </p>
           </div>
 
           {/* Formulario */}
-          <div className="grid content-start gap-4">
-            <div className="grid gap-4 sm:grid-cols-[140px_1fr]">
+          <div className="grid content-start gap-3 sm:gap-4">
+            <div className="grid gap-3 sm:gap-4 sm:grid-cols-[130px_1fr]">
               <Field label="DNI" htmlFor="co-dni" required error={errors.dni}>
                 <div className="relative">
                   <Input
@@ -282,6 +292,8 @@ function CheckoutBody({
                     value={form.dni}
                     aria-invalid={!!errors.dni}
                     autoComplete="off"
+                    placeholder="8 dígitos"
+                    className="h-10 sm:h-9 text-base sm:text-sm"
                     onChange={(e) => {
                       const v = e.target.value.replace(/\D/g, "").slice(0, 8);
                       set("dni", v);
@@ -298,11 +310,13 @@ function CheckoutBody({
                   maxLength={150}
                   aria-invalid={!!errors.nombreCompleto}
                   autoComplete="name"
+                  placeholder="Tu nombre y apellido"
+                  className="h-10 sm:h-9 text-base sm:text-sm"
                   onChange={(e) => set("nombreCompleto", e.target.value)}
                 />
               </Field>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-3 sm:gap-4 sm:grid-cols-2">
               <Field label="Celular" htmlFor="co-tel" required error={errors.telefono}>
                 <Input
                   id="co-tel"
@@ -312,6 +326,7 @@ function CheckoutBody({
                   aria-invalid={!!errors.telefono}
                   autoComplete="tel-national"
                   placeholder="9XXXXXXXX"
+                  className="h-10 sm:h-9 text-base sm:text-sm"
                   onChange={(e) => set("telefono", e.target.value.replace(/\D/g, "").slice(0, 9))}
                 />
               </Field>
@@ -323,6 +338,8 @@ function CheckoutBody({
                   maxLength={150}
                   aria-invalid={!!errors.email}
                   autoComplete="email"
+                  placeholder="ejemplo@correo.com"
+                  className="h-10 sm:h-9 text-base sm:text-sm"
                   onChange={(e) => set("email", e.target.value)}
                 />
               </Field>
@@ -341,6 +358,8 @@ function CheckoutBody({
                 value={form.numeroOperacion}
                 aria-invalid={!!errors.numeroOperacion}
                 autoComplete="off"
+                placeholder="Ej. 123456"
+                className="h-10 sm:h-9 text-base sm:text-sm"
                 onChange={(e) => set("numeroOperacion", e.target.value.replace(/\D/g, "").slice(0, 15))}
               />
             </Field>
@@ -348,16 +367,18 @@ function CheckoutBody({
               <ComprobanteUpload value={form.comprobanteUrl} onChange={(u) => set("comprobanteUrl", u)} />
             </Field>
           </div>
-        </DialogBody>
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose} disabled={enviando}>
-            Cancelar
-          </Button>
-          <Button type="submit" loading={enviando} className="sm:min-w-44">
-            Enviar pedido · {formatMoney(total)}
-          </Button>
-        </DialogFooter>
-      </form>
+        </div>
+      </DialogBody>
+
+      <DialogFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end px-4 py-3 sm:px-6 sm:py-3.5">
+        <Button type="button" variant="outline" onClick={onClose} disabled={enviando} className="w-full sm:w-auto">
+          Cancelar
+        </Button>
+        <Button type="submit" loading={enviando} className="w-full sm:w-auto sm:min-w-44 text-sm sm:text-base font-medium">
+          Enviar pedido · {formatMoney(total)}
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }
 
@@ -377,17 +398,22 @@ function MedioPago({
   extra?: { label: string; valor: string };
 }) {
   return (
-    <div className="flex items-start gap-3 rounded-xl border p-3">
-      <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg [&_svg]:size-5", tono)}>{icon}</div>
+    <div className="flex items-start gap-2.5 sm:gap-3 rounded-xl border bg-card p-2.5 sm:p-3 shadow-2xs">
+      <div className={cn("flex size-9 sm:size-10 shrink-0 items-center justify-center rounded-lg [&_svg]:size-4 sm:[&_svg]:size-5", tono)}>
+        {icon}
+      </div>
       <div className="min-w-0 flex-1">
-        <p className="text-xs font-medium text-muted-foreground">{titulo}</p>
-        <CopyValue value={valor} className="text-base font-semibold" />
+        <p className="text-[11px] sm:text-xs font-medium text-muted-foreground">{titulo}</p>
+        <div className="mt-0.5">
+          <CopyValue value={valor} className="text-sm sm:text-base font-semibold" />
+        </div>
         {extra && (
-          <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-            {extra.label}: <CopyValue value={extra.valor} className="text-xs" />
-          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px] sm:text-xs text-muted-foreground">
+            <span>{extra.label}:</span>
+            <CopyValue value={extra.valor} className="text-[11px] sm:text-xs font-medium" />
+          </div>
         )}
-        {titular && <p className="truncate text-xs text-muted-foreground">Titular: {titular}</p>}
+        {titular && <p className="mt-0.5 truncate text-[11px] sm:text-xs text-muted-foreground">Titular: {titular}</p>}
       </div>
     </div>
   );
@@ -397,7 +423,10 @@ function CopyValue({ value, className }: { value: string; className?: string }) 
   return (
     <button
       type="button"
-      className={cn("group inline-flex max-w-full items-center gap-1.5 text-left tabular hover:text-primary", className)}
+      className={cn(
+        "group inline-flex max-w-full items-center gap-1.5 text-left tabular hover:text-primary active:scale-[0.98] transition-transform",
+        className,
+      )}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(value.replace(/\s/g, ""));
@@ -406,10 +435,10 @@ function CopyValue({ value, className }: { value: string; className?: string }) 
           toast.error("No se pudo copiar");
         }
       }}
-      title="Copiar"
+      title="Toca para copiar"
     >
-      <span className="truncate">{value}</span>
-      <Copy className="size-3.5 shrink-0 opacity-50 group-hover:opacity-100" />
+      <span className="break-all font-mono tracking-tight sm:tracking-normal">{value}</span>
+      <Copy className="size-3.5 shrink-0 opacity-50 group-hover:opacity-100 group-hover:text-primary transition-opacity" />
     </button>
   );
 }
@@ -447,19 +476,19 @@ function ComprobanteUpload({ value, onChange }: { value: string | null; onChange
   return (
     <div>
       {value ? (
-        <div className="relative flex items-center gap-3 rounded-xl border bg-muted/30 p-2">
+        <div className="relative flex items-center gap-2.5 sm:gap-3 rounded-xl border bg-muted/30 p-2 sm:p-2.5">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={value} alt="Comprobante" className="size-16 rounded-lg object-cover" />
+          <img src={value} alt="Comprobante" className="size-14 sm:size-16 rounded-lg object-cover shrink-0 border" />
           <div className="min-w-0 flex-1">
-            <p className="flex items-center gap-1.5 text-sm font-medium text-success">
-              <CheckCircle2 className="size-4" /> Comprobante adjunto
+            <p className="flex items-center gap-1.5 text-xs sm:text-sm font-medium text-success truncate">
+              <CheckCircle2 className="size-4 shrink-0" /> Comprobante adjunto
             </p>
             <button type="button" className="text-xs text-muted-foreground underline-offset-2 hover:underline" onClick={() => ref.current?.click()}>
               Cambiar imagen
             </button>
           </div>
-          <Button type="button" variant="ghost" size="icon-sm" aria-label="Quitar comprobante" onClick={() => onChange(null)}>
-            <X />
+          <Button type="button" variant="ghost" size="icon-sm" className="shrink-0" aria-label="Quitar comprobante" onClick={() => onChange(null)}>
+            <X className="size-4" />
           </Button>
         </div>
       ) : (
@@ -467,11 +496,11 @@ function ComprobanteUpload({ value, onChange }: { value: string | null; onChange
           type="button"
           onClick={() => ref.current?.click()}
           disabled={subiendo}
-          className="flex w-full flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed px-4 py-6 text-center text-sm text-muted-foreground transition hover:border-primary/50 hover:bg-primary/5 disabled:opacity-60"
+          className="flex w-full flex-col items-center justify-center gap-1 sm:gap-1.5 rounded-xl border-2 border-dashed px-4 py-4 sm:py-6 text-center text-sm text-muted-foreground transition hover:border-primary/50 hover:bg-primary/5 active:bg-primary/10 disabled:opacity-60"
         >
-          {subiendo ? <Loader2 className="size-6 animate-spin" /> : <ImagePlus className="size-6" />}
-          <span className="font-medium text-foreground">{subiendo ? "Subiendo…" : "Subir captura del pago"}</span>
-          <span className="text-xs">JPG, PNG o WEBP · máx. 5 MB</span>
+          {subiendo ? <Loader2 className="size-5 sm:size-6 animate-spin text-primary" /> : <ImagePlus className="size-5 sm:size-6 text-primary" />}
+          <span className="text-xs sm:text-sm font-medium text-foreground">{subiendo ? "Subiendo…" : "Subir captura del pago"}</span>
+          <span className="text-[11px] sm:text-xs text-muted-foreground">JPG, PNG o WEBP · máx. 5 MB</span>
         </button>
       )}
       <input
@@ -490,41 +519,53 @@ function ComprobanteUpload({ value, onChange }: { value: string | null; onChange
 
 function Exito({ codigo, tipo, onClose }: { codigo: string; tipo: CheckoutTarget["tipo"]; onClose: () => void }) {
   return (
-    <div className="flex flex-col items-center px-6 py-10 text-center">
-      <div className="flex size-16 items-center justify-center rounded-full bg-success/15 text-success">
-        <CheckCircle2 className="size-9" />
+    <div className="flex flex-col items-center px-4 py-6 sm:px-6 sm:py-10 text-center">
+      <div className="flex size-14 sm:size-16 items-center justify-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
+        <Clock className="size-8 sm:size-9" />
       </div>
 
       {tipo === "plan" ? (
         <>
-          <DialogTitle className="mt-5 text-2xl font-bold tracking-tight">¡Solicitud enviada!
+          <DialogTitle className="mt-4 sm:mt-5 text-xl sm:text-2xl font-bold tracking-tight">
+            ¡Solicitud en revisión!
           </DialogTitle>
-          <DialogDescription className="mt-2 max-w-md">
-            Recibimos tu solicitud de membresía. Validaremos tu pago y te confirmaremos la activación por correo electrónico.
+          <DialogDescription className="mt-2 max-w-md text-xs sm:text-sm">
+            Recibimos tu solicitud y comprobante. Nuestro equipo validará el pago y te confirmaremos la activación de tu membresía por correo electrónico.
           </DialogDescription>
-          <div className="mt-6 rounded-xl border bg-muted/40 px-6 py-4 text-sm text-muted-foreground">
-            <p>📧 Te enviaremos un correo con los detalles de tu plan una vez verificado el pago.</p>
+          <div className="mt-5 sm:mt-6 w-full max-w-md rounded-xl border bg-muted/40 p-3.5 sm:px-6 sm:py-4 text-xs sm:text-sm text-muted-foreground text-left">
+            <p>📧 Te notificaremos por correo en cuanto tu plan esté activado para que puedas ingresar con tu DNI.</p>
           </div>
         </>
       ) : (
         <>
-          <DialogTitle className="mt-5 text-2xl font-bold tracking-tight">¡Pedido recibido!
+          <DialogTitle className="mt-4 sm:mt-5 text-xl sm:text-2xl font-bold tracking-tight">
+            ¡Solicitud en validación!
           </DialogTitle>
-          <DialogDescription className="mt-2 max-w-md">
-            Validaremos tu pago y separaremos tus productos. Presenta este código en recepción para recogerlos.
+          <DialogDescription className="mt-2 max-w-md text-xs sm:text-sm">
+            Recibimos tu pedido y comprobante de pago.
           </DialogDescription>
-          <div className="mt-6 rounded-xl border-2 border-dashed border-primary/40 bg-primary/5 px-8 py-4">
-            <p className="text-xs font-medium tracking-widest text-muted-foreground uppercase">Código de solicitud</p>
-            <p className="tabular mt-1 text-3xl font-bold tracking-wider text-primary">{codigo}</p>
+
+          <div className="mt-4 sm:mt-5 w-full max-w-md rounded-xl border bg-card p-3.5 sm:p-4 text-left shadow-2xs">
+            <div className="flex items-center justify-between border-b pb-2.5">
+              <span className="text-xs text-muted-foreground font-medium">N° de seguimiento</span>
+              <span className="font-mono text-base font-bold text-foreground">{codigo}</span>
+            </div>
+            <div className="mt-3 flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200">
+              <AlertCircle className="size-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+              <p>
+                <strong>Aviso de seguridad:</strong> Tu pedido <strong>aún no está listo</strong> para entrega. Por favor <strong>no acudas a recepción todavía</strong>. Espera el correo de confirmación de <strong>Pedido Aprobado</strong> para retirar tus productos.
+              </p>
+            </div>
           </div>
-          <p className="mt-4 flex items-center gap-1.5 text-xs text-muted-foreground">
-            <MessageCircle className="size-3.5" /> Guarda una captura de esta pantalla o revisa tu correo.
+
+          <p className="mt-3 sm:mt-4 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+            <MessageCircle className="size-3.5 shrink-0" /> Te notificaremos por correo electrónico en cuanto validemos el pago.
           </p>
         </>
       )}
 
-      <Button className="mt-6" onClick={onClose}>
-        Seguir comprando
+      <Button className="mt-6 w-full sm:w-auto" onClick={onClose}>
+        Entendido, seguir navegando
       </Button>
     </div>
   );
