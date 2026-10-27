@@ -46,7 +46,9 @@ type Ingreso = {
 type Tab = "control" | "historial";
 type Modo = "dni" | "facial";
 
-const UMBRAL_SIMILITUD = 0.55;
+const UMBRAL_SIMILITUD = 0.65;
+const MARGEN_MINIMO = 0.05;
+const FRAMES_CONFIRMACION = 2;
 const COOLDOWN_MS = 15_000;
 
 export function AsistenciaView({
@@ -353,18 +355,31 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 function bestMatch(human: unknown, embedding: number[], rostros: RostroSocio[]) {
   let best: RostroSocio | null = null;
-  let score = 0;
+  let topScore = 0;
+  let secondScore = 0;
+
   for (const r of rostros) {
+    let socioMax = 0;
     for (const d of r.descriptors) {
       if (d.length !== embedding.length) continue;
       const s = faceSimilarity(human, embedding, d);
-      if (s > score) {
-        score = s;
-        best = r;
-      }
+      if (s > socioMax) socioMax = s;
+    }
+    if (socioMax > topScore) {
+      secondScore = topScore;
+      topScore = socioMax;
+      best = r;
+    } else if (socioMax > secondScore) {
+      secondScore = socioMax;
     }
   }
-  return best && score >= UMBRAL_SIMILITUD ? { socio: best, similarity: score } : null;
+
+  if (!best || topScore < UMBRAL_SIMILITUD) return null;
+  // Si hay más de un socio con rostro registrado, descartar coincidencias ambiguas
+  if (rostros.length > 1 && topScore - secondScore < MARGEN_MINIMO) {
+    return null;
+  }
+  return { socio: best, similarity: topScore };
 }
 
 function cameraError(e: unknown): string {
@@ -416,7 +431,11 @@ function FacialScanner({ onMatch }: { onMatch: (dni: string) => Promise<Resultad
         setStatus({ text: "Iniciando cámara…", tone: "info", loading: true });
         try {
           stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+            video: {
+              facingMode: "user",
+              width: { ideal: 1280, min: 640 },
+              height: { ideal: 720, min: 480 },
+            },
             audio: false,
           });
         } catch (e) {
@@ -430,6 +449,9 @@ function FacialScanner({ onMatch }: { onMatch: (dni: string) => Promise<Resultad
         await video.play().catch(() => undefined);
         setStatus(STATUS_IDLE);
 
+        let consecutiveMatches = 0;
+        let lastMatchedId: number | null = null;
+
         while (!cancelled) {
           if (video.readyState < 2) {
             await sleep(300);
@@ -439,27 +461,56 @@ function FacialScanner({ onMatch }: { onMatch: (dni: string) => Promise<Resultad
           try {
             const result = await human.detect(video);
             const face = result?.face?.[0];
-            if (face?.embedding && face.embedding.length) embedding = Array.from(face.embedding as ArrayLike<number>);
+            const scoreVal = typeof face?.score === "number" ? face.score : null;
+            // Filtrar detecciones con baja confianza (desenfoque o sombras)
+            if (face?.embedding?.length && (scoreVal === null || scoreVal >= 0.55)) {
+              embedding = Array.from(face.embedding as ArrayLike<number>);
+            }
           } catch (e) {
             console.error("[facial] detect", e);
           }
           if (cancelled) break;
 
           if (!embedding) {
+            consecutiveMatches = 0;
+            lastMatchedId = null;
             setFaceOn(false);
             setStatus(STATUS_IDLE);
-            await sleep(400);
+            await sleep(350);
             continue;
           }
           setFaceOn(true);
 
           const match = bestMatch(human, embedding, lista);
           if (!match) {
+            consecutiveMatches = 0;
+            lastMatchedId = null;
             setStatus({ text: "Rostro detectado — buscando coincidencia…", tone: "info" });
-            await sleep(500);
+            await sleep(350);
             continue;
           }
 
+          // Confirmación multi-frame: requiere consistencia en lecturas consecutivas
+          if (match.socio.id === lastMatchedId) {
+            consecutiveMatches++;
+          } else {
+            consecutiveMatches = 1;
+            lastMatchedId = match.socio.id;
+          }
+
+          if (consecutiveMatches < FRAMES_CONFIRMACION) {
+            setStatus({
+              text: `Verificando identidad (${Math.round(match.similarity * 100)}%)…`,
+              tone: "info",
+              loading: true,
+            });
+            await sleep(150);
+            continue;
+          }
+
+          // Confirmado con éxito
+          consecutiveMatches = 0;
+          lastMatchedId = null;
           setStatus({ text: `Identificado: ${match.socio.nombreCompleto}`, tone: "success", loading: true });
           const res = await onMatchRef.current(match.socio.dni);
 

@@ -1,16 +1,22 @@
 "use client";
 
 import * as React from "react";
-import { Camera, CheckCircle2, Loader2, ScanFace, Trash2, VideoOff } from "lucide-react";
+import { AlertCircle, Camera, CheckCircle2, Loader2, ScanFace, Trash2, VideoOff } from "lucide-react";
 import { toast } from "sonner";
 import { guardarRostro } from "@/actions/socios";
-import { loadHuman } from "@/components/app/human-loader";
+import { loadHuman, faceSimilarity } from "@/components/app/human-loader";
 import { useAction } from "@/components/app/use-action";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
 const MAX_MUESTRAS = 3;
+
+const PASOS_GUIA = [
+  "Muestra 1: Mire de frente y centrado con expresión natural.",
+  "Muestra 2: Gire levemente la cabeza (~10°) o sonría.",
+  "Muestra 3: Incline ligeramente o varíe la distancia a la cámara.",
+];
 
 type Fase = "cargando" | "listo" | "error";
 
@@ -37,6 +43,7 @@ export function FaceEnrollDialog({
   const [mensaje, setMensaje] = React.useState("Cargando modelos de reconocimiento…");
   const [actual, setActual] = React.useState<number[] | null>(null);
   const [score, setScore] = React.useState<number | null>(null);
+  const [calidadOk, setCalidadOk] = React.useState(false);
   const [muestras, setMuestras] = React.useState<number[][]>([]);
   const { pending, exec } = useAction();
 
@@ -54,6 +61,7 @@ export function FaceEnrollDialog({
     setMuestras([]);
     setActual(null);
     setScore(null);
+    setCalidadOk(false);
     setMensaje("Cargando modelos de reconocimiento…");
 
     (async () => {
@@ -64,7 +72,11 @@ export function FaceEnrollDialog({
         setMensaje("Iniciando cámara…");
         if (!navigator.mediaDevices?.getUserMedia) throw new Error("Este navegador no permite acceder a la cámara.");
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" },
+          video: {
+            width: { ideal: 1280, min: 640 },
+            height: { ideal: 720, min: 480 },
+            facingMode: "user",
+          },
           audio: false,
         });
         if (cancel) {
@@ -78,7 +90,7 @@ export function FaceEnrollDialog({
           await video.play().catch(() => undefined);
         }
         setFase("listo");
-        setMensaje("Colóquese frente a la cámara…");
+        setMensaje(PASOS_GUIA[0]);
       } catch (e) {
         if (cancel) return;
         const msg =
@@ -98,7 +110,7 @@ export function FaceEnrollDialog({
     };
   }, [open, detener]);
 
-  // Bucle de detección.
+  // Bucle de detección y evaluación de calidad.
   React.useEffect(() => {
     if (!open || fase !== "listo") return;
     let alive = true;
@@ -113,34 +125,64 @@ export function FaceEnrollDialog({
         if (!alive) return;
         const face = result?.face?.[0];
         if (face?.embedding?.length) {
-          setActual(Array.from(face.embedding as ArrayLike<number>));
-          setScore(typeof face.score === "number" ? face.score : null);
-          setMensaje("Rostro detectado. Listo para capturar.");
+          const emb = Array.from(face.embedding as ArrayLike<number>);
+          const sc = typeof face.score === "number" ? face.score : 1;
+          const boxW = Array.isArray(face.box) ? face.box[2] : 200;
+
+          setActual(emb);
+          setScore(sc);
+
+          if (sc < 0.6) {
+            setCalidadOk(false);
+            setMensaje("Rostro con baja nitidez o poca luz. Mejore la iluminación.");
+          } else if (boxW > 0 && boxW < 110) {
+            setCalidadOk(false);
+            setMensaje("Acérquese más a la cámara para mayor detalle.");
+          } else {
+            setCalidadOk(true);
+            setMensaje(PASOS_GUIA[muestras.length] ?? "Rostro óptimo. Listo para capturar.");
+          }
         } else {
           setActual(null);
           setScore(null);
-          setMensaje("Colóquese frente a la cámara…");
+          setCalidadOk(false);
+          setMensaje(PASOS_GUIA[muestras.length] ?? "Colóquese frente a la cámara…");
         }
       } catch (e) {
         console.error("Detección facial", e);
       } finally {
         busy = false;
       }
-    }, 600);
+    }, 450);
     return () => {
       alive = false;
       clearInterval(id);
     };
-  }, [open, fase]);
+  }, [open, fase, muestras.length]);
 
   function capturar() {
     if (!actual) {
       toast.error("No se detecta un rostro en este momento.");
       return;
     }
+    if (!calidadOk) {
+      toast.warning("El rostro está muy lejos o poco iluminado. Ajusta tu posición.");
+      return;
+    }
     if (muestras.length >= MAX_MUESTRAS) return;
+
+    if (muestras.length > 0) {
+      const muySimilar = muestras.some((m) => faceSimilarity(humanRef.current, m, actual) > 0.97);
+      if (muySimilar) {
+        toast.info("Muestra guardada. Para la siguiente, varía ligeramente el ángulo o expresión.");
+      } else {
+        toast.success(`Muestra ${muestras.length + 1} capturada`);
+      }
+    } else {
+      toast.success("Muestra 1 capturada");
+    }
+
     setMuestras((m) => [...m, actual]);
-    toast.success(`Muestra ${muestras.length + 1} capturada`);
   }
 
   function guardar() {
@@ -169,7 +211,7 @@ export function FaceEnrollDialog({
           <div
             className={cn(
               "relative aspect-[4/3] overflow-hidden rounded-lg border-2 bg-black transition-colors",
-              detectado ? "border-success" : "border-border",
+              !detectado ? "border-border" : calidadOk ? "border-success" : "border-warning",
             )}
           >
             <video ref={videoRef} muted playsInline className="size-full -scale-x-100 object-cover" />
@@ -182,12 +224,16 @@ export function FaceEnrollDialog({
             {fase === "listo" && (
               <div
                 className={cn(
-                  "absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-white",
-                  detectado ? "bg-success/85" : "bg-black/60",
+                  "absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium transition-colors",
+                  !detectado ? "bg-black/60 text-white" : calidadOk ? "bg-success/85 text-white" : "bg-warning/90 text-black",
                 )}
               >
-                {detectado ? <CheckCircle2 className="size-3.5" /> : <Loader2 className="size-3.5 animate-spin" />}
-                {mensaje}
+                {detectado ? (
+                  calidadOk ? <CheckCircle2 className="size-3.5 shrink-0" /> : <AlertCircle className="size-3.5 shrink-0" />
+                ) : (
+                  <Loader2 className="size-3.5 shrink-0 animate-spin" />
+                )}
+                <span className="truncate">{mensaje}</span>
                 {detectado && score != null && <span className="opacity-80">({Math.round(score * 100)}%)</span>}
               </div>
             )}
@@ -228,7 +274,7 @@ export function FaceEnrollDialog({
               type="button"
               variant="outline"
               onClick={capturar}
-              disabled={fase !== "listo" || !detectado || muestras.length >= MAX_MUESTRAS}
+              disabled={fase !== "listo" || !detectado || !calidadOk || muestras.length >= MAX_MUESTRAS}
             >
               <Camera /> Capturar muestra
             </Button>

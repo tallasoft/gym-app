@@ -86,12 +86,33 @@ export function loadHuman(): Promise<any> {
   return instancePromise;
 }
 
-/** Similitud (0..1) entre dos embeddings usando la API de Human si está disponible. */
+/** Similitud (0..1) entre dos embeddings usando la API de Human si está disponible o similitud coseno normalizada. */
 export function faceSimilarity(human: any, a: number[], b: number[]): number {
-  if (human?.match?.similarity) return human.match.similarity(a, b);
-  // Respaldo: similitud basada en distancia euclidiana normalizada.
-  let sum = 0;
+  if (human?.match?.similarity) {
+    try {
+      const s = human.match.similarity(a, b);
+      if (typeof s === "number" && !Number.isNaN(s)) {
+        return Math.max(0, Math.min(1, s));
+      }
+    } catch {
+      // Continuar con respaldo
+    }
+  }
+  // Respaldo robusto: similitud coseno normalizada (0..1)
   const n = Math.min(a.length, b.length);
-  for (let i = 0; i < n; i++) sum += (a[i] - b[i]) ** 2;
-  return Math.max(0, 1 - Math.sqrt(sum));
+  if (n === 0) return 0;
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  for (let i = 0; i < n; i++) {
+    const ai = a[i];
+    const bi = b[i];
+    dot += ai * bi;
+    normA += ai * ai;
+    normB += bi * bi;
+  }
+  if (normA <= 0 || normB <= 0) return 0;
+  const sim = dot / (Math.sqrt(normA) * Math.sqrt(normB));
+  return Math.max(0, Math.min(1, sim));
 }
+
