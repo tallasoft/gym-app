@@ -7,6 +7,7 @@ import { num } from "@/lib/serialize";
 import { round2 } from "@/lib/utils";
 import type { Prisma } from "@/generated/prisma/client";
 
+
 /**
  * Cobranza de la plataforma: lo que PUKIO cobra a cada gimnasio.
  * - Suscripción (1:1 por empresa): mensualidad pactada, día de cobro y días de crédito.
