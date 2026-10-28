@@ -21,19 +21,44 @@ export async function requireSesionActiva(db: Db = prisma) {
   return s;
 }
 
+// Protección contra fuerza bruta en verificación de PIN administrativo
+const pinFails = new Map<number, { count: number; lockedUntil: number }>();
+
 /**
  * Valida el PIN contra los administradores activos. Devuelve el username del admin.
+ * Incluye protección contra fuerza bruta (bloqueo tras 5 intentos fallidos).
  */
 export async function validarPinAdmin(pin: string | null | undefined, db: Db = prisma): Promise<string> {
   if (!pin?.trim()) fail("Se requiere el PIN de administrador para esta operación.");
+  const empresaId = await empresaActual();
+  const now = Date.now();
+  const record = pinFails.get(empresaId);
+
+  if (record && record.lockedUntil > now) {
+    const mins = Math.ceil((record.lockedUntil - now) / 60000);
+    fail(`Demasiados intentos erróneos de PIN de administrador. Operación bloqueada por ${mins} minuto(s) por seguridad.`);
+  }
+
   const admins = await db.usuario.findMany({
     where: { activo: true, pinAdmin: { not: null }, rol: { nombre: ROL_ADMIN } },
     select: { username: true, pinAdmin: true },
   });
   for (const a of admins) {
-    if (a.pinAdmin && (await bcrypt.compare(pin, a.pinAdmin))) return a.username;
+    if (a.pinAdmin && (await bcrypt.compare(pin, a.pinAdmin))) {
+      pinFails.delete(empresaId);
+      return a.username;
+    }
   }
-  fail("PIN de administrador incorrecto o no autorizado.");
+
+  const prev = pinFails.get(empresaId);
+  const newCount = (prev?.count ?? 0) + 1;
+  if (newCount >= 5) {
+    pinFails.set(empresaId, { count: 0, lockedUntil: now + 2 * 60 * 1000 });
+    fail("PIN incorrecto. Has superado el límite de 5 intentos. Operación bloqueada por 2 minutos.");
+  } else {
+    pinFails.set(empresaId, { count: newCount, lockedUntil: 0 });
+    fail(`PIN de administrador incorrecto o no autorizado. (Intento ${newCount} de 5).`);
+  }
 }
 
 export type ResumenCaja = {
