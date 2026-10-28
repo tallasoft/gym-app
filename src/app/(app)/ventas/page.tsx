@@ -2,12 +2,16 @@ import { requirePage } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { plain } from "@/lib/serialize";
 import { addDays, parseISODate, toISODate, today } from "@/lib/dates";
+import { getSesionActiva } from "@/server/caja";
 import { VentasView } from "./ventas-view";
 
 export const metadata = { title: "Ventas" };
 
 export default async function VentasPage({ searchParams }: PageProps<"/ventas">) {
-  const user = await requirePage("ventas:ver");
+  const [user, sesionActiva] = await Promise.all([
+    requirePage("ventas:ver"),
+    getSesionActiva(),
+  ]);
   const sp = await searchParams;
   const str = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
@@ -65,6 +69,7 @@ export default async function VentasPage({ searchParams }: PageProps<"/ventas">)
         // Emitir boleta/factura desde una nota requiere el módulo de facturación
         emitir: user.permisos.includes("ventas:crear") && user.modulos.includes("FACTURACION"),
       }}
+      sesionActivaId={sesionActiva?.id ?? null}
     />
   );
 }

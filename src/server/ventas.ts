@@ -2,12 +2,12 @@ import "server-only";
 import { prisma, type Tx } from "@/lib/prisma";
 import { fail } from "@/lib/action";
 import { nowLocal } from "@/lib/dates";
-import { round2 } from "@/lib/utils";
+import { formatMoney, round2 } from "@/lib/utils";
 import { num } from "@/lib/serialize";
 import { validarComprobante } from "@/lib/sunat";
 import { enviarComprobanteSunat } from "@/lib/integrations/facturacion";
 import type { MetodoPagoT, TipoComprobanteT } from "@/lib/constants";
-import { esProductoMembresia, requireSesionActiva, validarPinAdmin } from "@/server/caja";
+import { construirResumen, esProductoMembresia, requireSesionActiva, validarPinAdmin } from "@/server/caja";
 import { moverStock } from "@/server/inventario";
 import { empresaActual } from "@/lib/tenant";
 import { credencialesFacturacion } from "@/server/empresa";
@@ -190,56 +190,107 @@ export async function emitirDesdeNota(input: {
 }
 
 /**
- * Anula una venta: requiere PIN de administrador y caja abierta. Repone stock,
- * desactiva la suscripción asociada (si era cobro de plan) y deja log inmutable.
+ * Anula o extorna una venta:
+ * - Si es de la misma sesión activa: no exige PIN admin de forma obligatoria,
+ *   cancela la venta y descuenta automáticamente el ingreso de la caja actual.
+ * - Si es de una sesión anterior (caja ya cerrada): EXIGE obligatoriamente el PIN
+ *   de Administrador y genera un movimiento de EGRESO en la caja actual por el efectivo devuelto,
+ *   evitando descuadres de dinero en el cajón de hoy.
+ * - Repone stock en inventario y desactiva suscripción asociada si aplica.
  */
-export async function anularVenta(input: { ventaId: number; motivo: string; pinAdmin: string; username: string }) {
-  if (!input.motivo.trim()) fail("Indique el motivo de la anulación.");
+export async function anularVenta(input: {
+  ventaId: number;
+  motivo: string;
+  pinAdmin?: string | null;
+  username: string;
+}) {
+  if (!input.motivo.trim()) fail("Indique el motivo de la anulación o extorno.");
 
   return prisma.$transaction(async (tx) => {
-    const admin = await validarPinAdmin(input.pinAdmin, tx);
     const sesion = await requireSesionActiva(tx);
     const venta = await tx.venta.findUnique({
       where: { id: input.ventaId },
-      include: { detalles: { include: { producto: true } }, pago: true },
+      include: { detalles: { include: { producto: true } }, pago: true, pagosVenta: true },
     });
     if (!venta) fail("Venta no encontrada.");
     if (!venta.activo) fail("El comprobante ya fue anulado anteriormente.");
 
+    // ¿Pertenece a una sesión de caja anterior que ya cerró?
+    const esDeCajaCerrada = venta.sesionId !== sesion.id;
+    let autorizadoPor = input.username;
+
+    if (esDeCajaCerrada) {
+      if (!input.pinAdmin?.trim()) {
+        fail("Esta venta pertenece a una caja ya cerrada. Se requiere el PIN de Administrador para autorizar el extorno.");
+      }
+      autorizadoPor = await validarPinAdmin(input.pinAdmin, tx);
+    } else if (input.pinAdmin?.trim()) {
+      autorizadoPor = await validarPinAdmin(input.pinAdmin, tx);
+    }
+
+    // 1. Reposición de stock físico
     for (const d of venta.detalles) {
       if (esProductoMembresia(d.producto.nombre)) continue;
       await moverStock(tx, {
         productoId: d.productoId,
         tipo: "ENTRADA",
         cantidad: d.cantidad,
-        motivo: "Anulación de venta",
+        motivo: `Extorno / Anulación Venta #${venta.id}`,
         referencia: `Venta #${venta.id}`,
       });
     }
 
+    // 2. Si es de una caja anterior y hubo dinero en efectivo, el cajero de hoy está
+    // entregando efectivo de la caja activa. Se genera un egreso para descontar del saldo esperado.
+    const efectivoDevuelto = num(venta.totalEfectivo);
+    if (esDeCajaCerrada && efectivoDevuelto > 0) {
+      const resumenActual = await construirResumen(sesion.id, tx);
+      if (efectivoDevuelto > resumenActual.montoEsperadoEfectivo) {
+        fail(
+          `No hay suficiente efectivo en la caja actual para devolver ${formatMoney(efectivoDevuelto)}. Saldo en caja: ${formatMoney(resumenActual.montoEsperadoEfectivo)}`,
+        );
+      }
+
+      await tx.movimientoCaja.create({
+        data: {
+          empresaId: await empresaActual(),
+          sesionId: sesion.id,
+          tipo: "EGRESO",
+          descripcion: `Extorno Venta #${venta.id} (Caja anterior): ${input.motivo.trim()}`,
+          monto: efectivoDevuelto,
+          username: input.username,
+          autorizadoPor,
+          fecha: nowLocal(),
+        },
+      });
+    }
+
+    // 3. Marcar venta inactiva
     const updated = await tx.venta.update({
       where: { id: venta.id },
       data: {
         activo: false,
         motivoAnulacion: input.motivo.trim(),
-        anuladoPor: admin,
+        anuladoPor: autorizadoPor,
         anuladoAt: nowLocal(),
         modificadoPor: input.username,
         fechaModificacion: nowLocal(),
       },
     });
 
+    // 4. Si la venta cobró una membresía, desactivar la suscripción asociada
     if (venta.pago) {
       await tx.suscripcion.update({ where: { id: venta.pago.suscripcionId }, data: { activo: false } });
     }
 
+    // 5. Auditoría inmutable
     await tx.logAnulacion.create({
       data: {
         empresaId: await empresaActual(),
         ventaId: venta.id,
         sesionId: sesion.id,
         motivo: input.motivo.trim(),
-        anuladoPor: admin,
+        anuladoPor: autorizadoPor,
         montoDevueltoEfectivo: venta.totalEfectivo,
         fecha: nowLocal(),
       },

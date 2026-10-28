@@ -17,6 +17,7 @@ export function PinDialog({
   description,
   confirmLabel = "Autorizar",
   requireMotivo = true,
+  requirePin = true,
   pending,
   onConfirm,
 }: {
@@ -26,6 +27,7 @@ export function PinDialog({
   description?: React.ReactNode;
   confirmLabel?: string;
   requireMotivo?: boolean;
+  requirePin?: boolean;
   pending?: boolean;
   onConfirm: (data: { motivo: string; pin: string }) => void;
 }) {
@@ -39,7 +41,7 @@ export function PinDialog({
     }
   }, [open]);
 
-  const valid = pin.length >= 4 && (!requireMotivo || motivo.trim().length >= 3);
+  const valid = (!requirePin || pin.length >= 4) && (!requireMotivo || motivo.trim().length >= 3);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -59,21 +61,33 @@ export function PinDialog({
           </DialogHeader>
           <DialogBody className="grid gap-4">
             {requireMotivo && (
-              <Field label="Motivo" required>
-                <Textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={3} placeholder="Describe el motivo…" autoFocus />
+              <Field label="Motivo de la operación" required>
+                <Textarea
+                  value={motivo}
+                  onChange={(e) => setMotivo(e.target.value)}
+                  rows={3}
+                  placeholder="Describe la razón (ej: Error de digitación, cobro duplicado, cambio de producto)..."
+                  autoFocus
+                />
               </Field>
             )}
-            <Field label="PIN de administrador" required hint="Un administrador debe ingresar su PIN para autorizar.">
-              <Input
-                type="password"
-                inputMode="numeric"
-                maxLength={6}
-                value={pin}
-                onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
-                className="font-mono tracking-[0.4em]"
-                autoFocus={!requireMotivo}
-              />
-            </Field>
+            {requirePin ? (
+              <Field label="PIN de administrador" required hint="Un administrador debe ingresar su PIN para autorizar.">
+                <Input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={pin}
+                  onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+                  className="font-mono tracking-[0.4em]"
+                  autoFocus={!requireMotivo}
+                />
+              </Field>
+            ) : (
+              <div className="rounded-lg border border-border/80 bg-muted/40 p-2.5 text-xs text-muted-foreground">
+                <span className="font-semibold text-foreground">Turno actual en curso:</span> No requiere PIN de administrador. El saldo esperado se ajustará inmediatamente.
+              </div>
+            )}
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

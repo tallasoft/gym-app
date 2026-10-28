@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, CheckCircle2, LockOpen, ShieldAlert, TrendingDown, TrendingUp } from "lucide-react";
+import { AlertTriangle, CheckCircle2, EyeOff, LockOpen, ShieldAlert, TrendingDown, TrendingUp } from "lucide-react";
 import { abrirCaja, cerrarCaja, registrarEgreso, retirarFondos, type CierreResultado } from "@/actions/caja";
 import { Button } from "@/components/ui/button";
 import { Input, NativeSelect, Textarea } from "@/components/ui/input";
@@ -240,26 +240,39 @@ function CerrarCajaInner({ open, onOpenChange, sesion, onClosed }: CerrarProps) 
       <DialogContent size="md">
         <form onSubmit={submit} className="contents">
           <DialogHeader>
-            <DialogTitle>Cerrar caja · turno {sesion.turno}</DialogTitle>
+            <DialogTitle className="flex items-center gap-2">
+              <EyeOff className="size-5 text-primary" />
+              Cierre ciego de caja · Turno {sesion.turno}
+            </DialogTitle>
             <DialogDescription>
-              Cuenta el efectivo físico en caja e ingrésalo. El sistema calculará la diferencia contra lo esperado.
+              Arqueo a ciegas: El saldo esperado no se muestra en pantalla. Cuenta físicamente todo el dinero que tienes en el cajón e ingresa el monto.
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="grid gap-4">
-            <Field label="Efectivo contado (S/)" required hint="Total de billetes y monedas en caja, incluyendo el fondo inicial.">
-              <Input
-                inputMode="decimal"
-                value={contado}
-                onChange={(e) => {
-                  setContado(money(e.target.value));
-                  setConfirmar(false);
-                }}
-                placeholder="0.00"
-                className="tabular h-11 text-right text-lg font-semibold"
-                autoFocus
-              />
-            </Field>
-            <Field label="Fondo para el siguiente turno (S/)" error={errFondo} hint="Efectivo que se deja en caja para la próxima apertura.">
+            <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-center">
+              <label className="text-sm font-semibold text-foreground block mb-1">
+                ¿Cuánto efectivo tienes en la mano? <span className="text-destructive">*</span>
+              </label>
+              <p className="text-xs text-muted-foreground mb-3">
+                Suma todos los billetes y monedas en el cajón (incluye el fondo inicial con el que abriste).
+              </p>
+              <div className="relative mx-auto max-w-xs">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-lg font-bold text-muted-foreground">S/</span>
+                <Input
+                  inputMode="decimal"
+                  value={contado}
+                  onChange={(e) => {
+                    setContado(money(e.target.value));
+                    setConfirmar(false);
+                  }}
+                  placeholder="0.00"
+                  className="tabular h-12 pl-10 pr-4 text-center text-2xl font-bold tracking-tight bg-background border-primary/40 focus-visible:ring-primary/30"
+                  autoFocus
+                />
+              </div>
+            </div>
+
+            <Field label="Fondo que dejas para el siguiente turno (S/)" error={errFondo} hint="Efectivo que dejas en el cajón para el cambio del próximo compañero.">
               <Input
                 inputMode="decimal"
                 value={fondo}
@@ -271,16 +284,21 @@ function CerrarCajaInner({ open, onOpenChange, sesion, onClosed }: CerrarProps) 
                 className="tabular text-right"
               />
             </Field>
+
             <Field label="Observaciones">
-              <Textarea value={obs} onChange={(e) => setObs(e.target.value)} rows={2} maxLength={500} placeholder="Opcional" />
+              <Textarea value={obs} onChange={(e) => setObs(e.target.value)} rows={2} maxLength={500} placeholder="Notas del turno (opcional)..." />
             </Field>
+
             {confirmar && (
-              <div className="flex gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+              <div className="flex gap-2.5 rounded-lg border border-warning/40 bg-warning/10 p-3.5 text-sm">
                 <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
-                <p>
-                  Confirmas cerrar la caja con <strong className="tabular">{formatMoney(c)}</strong> contados y dejar{" "}
-                  <strong className="tabular">{formatMoney(f)}</strong> de fondo. Esta acción no se puede deshacer.
-                </p>
+                <div className="space-y-1 text-xs">
+                  <p className="font-semibold text-foreground">¿Confirmas el monto contado?</p>
+                  <p className="text-muted-foreground">
+                    Declaras tener <strong className="tabular font-bold text-foreground">{formatMoney(c)}</strong> en efectivo y dejar{" "}
+                    <strong className="tabular font-bold text-foreground">{formatMoney(f)}</strong> de fondo. El sistema calculará la diferencia contra las ventas y registrará el arqueo.
+                  </p>
+                </div>
               </div>
             )}
           </DialogBody>
@@ -289,7 +307,7 @@ function CerrarCajaInner({ open, onOpenChange, sesion, onClosed }: CerrarProps) 
               Cancelar
             </Button>
             <Button type="submit" variant="destructive" disabled={!valid} loading={pending}>
-              {confirmar ? "Sí, cerrar caja" : "Cerrar caja"}
+              {confirmar ? "Sí, confirmar y cerrar caja" : "Cerrar caja"}
             </Button>
           </DialogFooter>
         </form>

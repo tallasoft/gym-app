@@ -13,6 +13,7 @@ import {
   Lock,
   LockOpen,
   Receipt,
+  RotateCcw,
   Smartphone,
   User,
   Wallet,
@@ -24,6 +25,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/misc";
 import { PageHeader, StatCard, EmptyState } from "@/components/app/page-header";
 import { DataTable, type Column } from "@/components/app/data-table";
 import { numeroComprobante } from "@/components/app/ticket";
+import { PinDialog } from "@/components/app/pin-dialog";
+import { useAction } from "@/components/app/use-action";
+import { anular } from "@/actions/ventas";
 import { METODOS_PAGO, METODO_PAGO_LABEL, TIPO_COMPROBANTE_LABEL, type MetodoPagoT } from "@/lib/constants";
 import { formatDateTime, formatTime } from "@/lib/dates";
 import { cn, formatMoney } from "@/lib/utils";
@@ -53,6 +57,7 @@ export function CajaView({
   historial,
   puedeOperar,
   usuario,
+  esAdmin,
 }: {
   actual: {
     sesion: SesionActual;
@@ -65,6 +70,7 @@ export function CajaView({
   historial: SesionHistRow[];
   puedeOperar: boolean;
   usuario: string;
+  esAdmin?: boolean;
 }) {
   const [tab, setTab] = React.useState("actual");
   const [mov, setMov] = React.useState<"EGRESO" | "RETIRO_FONDOS" | null>(null);
@@ -118,7 +124,7 @@ export function CajaView({
               </Card>
             )
           ) : (
-            <SesionAbierta {...actual} />
+            <SesionAbierta {...actual} puedeOperar={puedeOperar} esAdmin={esAdmin} />
           )}
         </TabsContent>
 
@@ -159,12 +165,28 @@ function SesionAbierta({
   resumen,
   movimientos,
   ventas,
+  puedeOperar,
+  esAdmin,
 }: {
   sesion: SesionActual;
   resumen: ResumenVisible;
   movimientos: MovimientoCajaRow[];
   ventas: VentaSesionRow[];
+  puedeOperar?: boolean;
+  esAdmin?: boolean;
 }) {
+  const [extornando, setExtornando] = React.useState<VentaSesionRow | null>(null);
+  const { pending, exec } = useAction();
+
+  function confirmarExtorno({ motivo }: { motivo: string }) {
+    if (!extornando) return;
+    const v = extornando;
+    void exec(() => anular({ ventaId: v.id, motivo }), {
+      success: `Venta ${numeroComprobante(v)} extornada correctamente`,
+      onSuccess: () => setExtornando(null),
+    });
+  }
+
   const movColumns: Column<MovimientoCajaRow>[] = [
     { key: "fecha", header: "Hora", cell: (m) => <span className="tabular text-muted-foreground">{formatTime(m.fecha)}</span> },
     {
@@ -246,6 +268,26 @@ function SesionAbierta({
       header: "",
       cell: (v) => (!v.activo ? <Badge tone="danger">Anulada</Badge> : null),
     },
+    ...(puedeOperar
+      ? [
+          {
+            key: "acciones",
+            header: "",
+            align: "right" as const,
+            cell: (v: VentaSesionRow) =>
+              v.activo ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-destructive hover:bg-destructive/10 hover:text-destructive gap-1 h-7 text-xs"
+                  onClick={() => setExtornando(v)}
+                >
+                  <RotateCcw className="size-3.5" /> Extornar
+                </Button>
+              ) : null,
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -308,33 +350,64 @@ function SesionAbierta({
       <div className="grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
         <Card>
           <CardHeader>
-            <div>
-              <CardTitle>Ingresos por método</CardTitle>
-              <CardDescription>Ventas válidas de la sesión</CardDescription>
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle>Ingresos por método</CardTitle>
+                <CardDescription>Cobros registrados en la sesión</CardDescription>
+              </div>
+              {!esAdmin && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-dashed px-2 py-0.5 text-[11px] text-muted-foreground">
+                  <EyeOff className="size-3" /> Arqueo ciego
+                </span>
+              )}
             </div>
           </CardHeader>
           <CardContent className="grid gap-2.5">
             {METODOS_PAGO.map((m) => {
               const Icon = METODO_ICON[m];
+              const esEfectivo = m === "EFECTIVO";
+              const ocultar = esEfectivo && !esAdmin;
               const monto = resumen.detalle[m] ?? 0;
-              const pct = resumen.totalIngresos > 0 ? (monto / resumen.totalIngresos) * 100 : 0;
+              const pct = resumen.totalIngresos > 0 && !ocultar ? (monto / resumen.totalIngresos) * 100 : 0;
               return (
                 <div key={m} className="grid gap-1">
                   <div className="flex items-center gap-2 text-sm">
                     <Icon className="size-4 text-muted-foreground" />
-                    <span className="flex-1">{METODO_PAGO_LABEL[m]}</span>
-                    <span className="tabular font-medium">{formatMoney(monto)}</span>
+                    <span className="flex-1 font-medium">{METODO_PAGO_LABEL[m]}</span>
+                    {ocultar ? (
+                      <span className="text-xs text-muted-foreground italic flex items-center gap-1 bg-muted/60 px-2 py-0.5 rounded border border-dashed">
+                        🔒 Oculto hasta el cierre
+                      </span>
+                    ) : (
+                      <span className="tabular font-medium">{formatMoney(monto)}</span>
+                    )}
                   </div>
                   <div className="ml-6 h-1.5 overflow-hidden rounded-full bg-muted">
-                    <div className="h-full rounded-full bg-primary/70" style={{ width: `${pct}%` }} />
+                    <div
+                      className={cn("h-full rounded-full", ocultar ? "bg-muted-foreground/20" : "bg-primary/70")}
+                      style={{ width: ocultar ? "100%" : `${pct}%` }}
+                    />
                   </div>
                 </div>
               );
             })}
             <div className="mt-1 flex justify-between border-t pt-3 text-sm font-semibold">
-              <span>Total</span>
-              <span className="tabular">{formatMoney(resumen.totalIngresos)}</span>
+              <span>{esAdmin ? "Total general" : "Total digital verificado"}</span>
+              <span className="tabular font-bold">
+                {esAdmin
+                  ? formatMoney(resumen.totalIngresos)
+                  : formatMoney(
+                      (resumen.detalle.TARJETA ?? 0) +
+                        (resumen.detalle.TRANSFERENCIA ?? 0) +
+                        (resumen.detalle.YAPE_PLIN ?? 0),
+                    )}
+              </span>
             </div>
+            {!esAdmin && (
+              <p className="text-[11px] text-muted-foreground text-center pt-1 italic">
+                El efectivo se calculará automáticamente al ingresar tu conteo físico en el cierre.
+              </p>
+            )}
           </CardContent>
         </Card>
 
@@ -366,6 +439,29 @@ function SesionAbierta({
           emptyTitle="Aún no hay ventas en esta sesión"
         />
       </div>
+
+      <PinDialog
+        open={!!extornando}
+        onOpenChange={(o) => !o && setExtornando(null)}
+        title="Extornar venta del turno actual"
+        requirePin={false}
+        description={
+          extornando && (
+            <div className="space-y-1.5 text-xs">
+              <p>
+                Se anulará el comprobante <span className="font-mono font-bold text-foreground">{numeroComprobante(extornando)}</span> por{" "}
+                <strong className="text-foreground">{formatMoney(extornando.total)}</strong>.
+              </p>
+              <div className="rounded-md border border-border/80 bg-muted/40 p-2 text-muted-foreground">
+                ✓ <strong>Turno actual:</strong> El dinero se descontará inmediatamente del saldo esperado de esta caja y el stock se repondrá en inventario.
+              </div>
+            </div>
+          )
+        }
+        confirmLabel="Confirmar extorno"
+        pending={pending}
+        onConfirm={confirmarExtorno}
+      />
     </>
   );
 }

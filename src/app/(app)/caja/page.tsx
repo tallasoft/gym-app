@@ -2,6 +2,7 @@ import { requirePage } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { num, plain } from "@/lib/serialize";
 import { construirResumen, getSesionActiva, ultimaSesionCerrada } from "@/server/caja";
+import { ROL_ADMIN } from "@/lib/permissions";
 import { CajaView } from "./caja-view";
 import type { ResumenVisible } from "./types";
 
@@ -9,6 +10,7 @@ export const metadata = { title: "Caja" };
 
 export default async function CajaPage() {
   const user = await requirePage("caja:ver");
+  const esAdmin = user.rol === ROL_ADMIN || user.plataforma;
 
   const [sesion, ultima, historial] = await Promise.all([
     getSesionActiva(),
@@ -99,6 +101,7 @@ export default async function CajaPage() {
       historial={plain(historial)}
       puedeOperar={user.permisos.includes("caja:operar")}
       usuario={user.username}
+      esAdmin={esAdmin}
     />
   );
 }

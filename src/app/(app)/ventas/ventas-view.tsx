@@ -48,12 +48,14 @@ export function VentasView({
   hasta,
   hoy,
   perms,
+  sesionActivaId,
 }: {
   ventas: VentaRow[];
   desde: string;
   hasta: string;
   hoy: string;
   perms: { anular: boolean; emitir: boolean };
+  sesionActivaId?: number | null;
 }) {
   const [tab, setTab] = React.useState<Tab>("todas");
   const [detalleId, setDetalleId] = React.useState<number | null>(null);
@@ -356,23 +358,40 @@ export function VentasView({
 
       <VentaDetailSheet venta={detalle} onOpenChange={(o) => !o && setDetalleId(null)} />
       <EmitirDialog venta={emitir} pending={pending} onOpenChange={(o) => !o && setEmitir(null)} onConfirm={confirmarEmision} />
-      <PinDialog
-        open={!!anulando}
-        onOpenChange={(o) => !o && setAnulando(null)}
-        title="Anular venta"
-        description={
-          anulando && (
-            <>
-              Se anulará <span className="font-mono">{numeroComprobante(anulando)}</span> por{" "}
-              <strong>{formatMoney(anulando.total)}</strong>. Se repondrá el stock
-              {anulando.pago ? " y se anulará la suscripción asociada" : ""}. Requiere caja abierta.
-            </>
-          )
-        }
-        confirmLabel="Anular venta"
-        pending={pending}
-        onConfirm={confirmarAnulacion}
-      />
+      {(() => {
+        const esCajaCerrada = anulando ? !sesionActivaId || anulando.sesionId !== sesionActivaId : false;
+        return (
+          <PinDialog
+            open={!!anulando}
+            onOpenChange={(o) => !o && setAnulando(null)}
+            title={esCajaCerrada ? "Extorno de venta (Caja anterior)" : "Anular / Extornar venta"}
+            requirePin={esCajaCerrada}
+            description={
+              anulando && (
+                <div className="space-y-2 text-xs">
+                  <p>
+                    Se anulará el comprobante <span className="font-mono font-bold text-foreground">{numeroComprobante(anulando)}</span> por{" "}
+                    <strong className="text-foreground">{formatMoney(anulando.total)}</strong>. Se repondrá el stock en inventario.
+                  </p>
+                  {anulando.pago && <p className="text-warning font-medium">⚠️ Se cancelará la membresía del socio.</p>}
+                  {esCajaCerrada ? (
+                    <div className="rounded-md border border-destructive/30 bg-destructive/5 p-2 text-destructive">
+                      🔒 <strong>Caja cerrada:</strong> Esta transacción pertenece a un turno anterior. Requiere autorización con PIN de Administrador y registrará un egreso de devolución en la caja activa actual si hubo efectivo.
+                    </div>
+                  ) : (
+                    <div className="rounded-md border border-border/80 bg-muted/40 p-2 text-muted-foreground">
+                      ✓ <strong>Turno actual:</strong> Al anularse, se descontará automáticamente del saldo esperado de tu caja abierta.
+                    </div>
+                  )}
+                </div>
+              )
+            }
+            confirmLabel={esCajaCerrada ? "Autorizar extorno" : "Confirmar anulación"}
+            pending={pending}
+            onConfirm={confirmarAnulacion}
+          />
+        );
+      })()}
       <VentaResultDialog venta={ticket?.data ?? null} title={ticket?.title} onOpenChange={(o) => !o && setTicket(null)} />
     </div>
   );

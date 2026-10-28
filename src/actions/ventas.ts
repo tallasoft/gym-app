@@ -104,8 +104,8 @@ export async function registrarVentaPOS(input: VentaPOSInput) {
 
 const anularSchema = z.object({
   ventaId: id,
-  motivo: z.string().trim().min(3, "Indica el motivo de la anulación."),
-  pin: z.string().trim().min(4, "Ingresa el PIN de administrador."),
+  motivo: z.string().trim().min(3, "Indica el motivo de la anulación o extorno."),
+  pin: z.string().trim().optional().nullable(),
 });
 
 export async function anular(input: z.input<typeof anularSchema>) {
