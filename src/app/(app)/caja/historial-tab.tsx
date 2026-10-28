@@ -19,7 +19,7 @@ type Detalle = Extract<Awaited<ReturnType<typeof detalleSesion>>, { ok: true }>[
 
 function difClass(d: number | null) {
   if (d === null) return "text-muted-foreground";
-  if (Math.abs(d) <= 0.5) return "text-success";
+  if (d === 0) return "text-success";
   return d < 0 ? "text-destructive" : "text-warning";
 }
 

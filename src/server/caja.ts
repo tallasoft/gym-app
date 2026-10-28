@@ -152,7 +152,7 @@ export async function cerrarSesion(input: {
 
     const resumen = await construirResumen(sesion.id, tx);
     const diferencia = round2(input.montoFinalReal - resumen.montoEsperadoEfectivo);
-    const estado = Math.abs(diferencia) <= 0.5 ? "CUADRADA" : diferencia < 0 ? "FALTANTE" : "SOBRANTE";
+    const estado = diferencia === 0 ? "CUADRADA" : diferencia < 0 ? "FALTANTE" : "SOBRANTE";
 
     return tx.sesionCaja.update({
       where: { id: sesion.id },
