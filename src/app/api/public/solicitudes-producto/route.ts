@@ -1,3 +1,4 @@
+import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { crearSolicitudProducto } from "@/server/solicitudes";
@@ -33,7 +34,6 @@ export async function POST(req: Request) {
   return conEmpresaPublica(req, async () => {
     try {
       const d = schema.parse(await readJson(req));
-      await validarComprobante(d.comprobanteUrl);
       // Consolidar ítems repetidos del mismo producto.
       const map = new Map<number, number>();
       for (const i of d.items) map.set(i.productoId, (map.get(i.productoId) ?? 0) + i.cantidad);
@@ -41,6 +41,21 @@ export async function POST(req: Request) {
       if (items.some((i) => i.cantidad > 20)) {
         return Response.json({ error: "La cantidad máxima por producto es 20." }, { status: 400 });
       }
+
+      // Obtener precios para validar monto en el comprobante
+      const prods = await prisma.producto.findMany({
+        where: { id: { in: items.map((i) => i.productoId) } },
+        select: { id: true, precio: true },
+      });
+      const montoEsperado = items.reduce((acc, item) => {
+        const p = prods.find((prod) => prod.id === item.productoId);
+        return acc + (p ? Number(p.precio) * item.cantidad : 0);
+      }, 0);
+
+      await validarComprobante(d.comprobanteUrl, {
+        numeroOperacion: d.numeroOperacion,
+        montoEsperado: montoEsperado > 0 ? montoEsperado : undefined,
+      });
       // Libera primero el stock de pedidos vencidos para no rechazar este por falta de stock
       await mantenerEmpresa(await empresaActual());
       const sol = await crearSolicitudProducto({ ...d, items });

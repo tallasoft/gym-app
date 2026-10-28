@@ -1,3 +1,4 @@
+import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { crearSolicitudMembresia } from "@/server/solicitudes";
@@ -19,7 +20,11 @@ export async function POST(req: Request) {
   return conEmpresaPublica(req, async () => {
     try {
       const d = schema.parse(await readJson(req));
-      await validarComprobante(d.comprobanteUrl);
+      const plan = await prisma.membresia.findUnique({ where: { id: d.membresiaId } });
+      await validarComprobante(d.comprobanteUrl, {
+        numeroOperacion: d.numeroOperacion,
+        montoEsperado: plan ? Number(plan.precio) : undefined,
+      });
       const sol = await crearSolicitudMembresia(d);
       return Response.json({ id: sol.id, codigo: `SOL-${sol.id}` }, { status: 201 });
     } catch (e) {

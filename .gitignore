@@ -55,3 +55,6 @@ next-env.d.ts
 # configuración local de desarrollo (no subir)
 .env.local
 .env.*.local
+
+# tesseract ocr trained data
+*.traineddata
