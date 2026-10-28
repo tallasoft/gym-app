@@ -458,16 +458,29 @@ function ComprobanteUpload({ value, onChange }: { value: string | null; onChange
       return;
     }
     setSubiendo(true);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
     try {
       const fd = new FormData();
       fd.append("file", file);
-      const res = await fetch(conEmpresa("/api/public/upload", slug), { method: "POST", body: fd });
+      const res = await fetch(conEmpresa("/api/public/upload", slug), {
+        method: "POST",
+        body: fd,
+        signal: controller.signal,
+      });
       const json = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
       if (!res.ok || !json.url) throw new Error(json.error || "No se pudo subir la imagen.");
       onChange(json.url);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "No se pudo subir la imagen.");
+      const msg =
+        e instanceof DOMException && e.name === "AbortError"
+          ? "El análisis tardó demasiado. Por favor intenta con otra captura más clara."
+          : e instanceof Error
+            ? e.message
+            : "No se pudo subir la imagen.";
+      toast.error(msg);
     } finally {
+      clearTimeout(timeout);
       setSubiendo(false);
       if (ref.current) ref.current.value = "";
     }

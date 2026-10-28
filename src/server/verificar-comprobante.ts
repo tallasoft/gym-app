@@ -190,12 +190,12 @@ export type ResultadoOCR = {
 };
 
 /**
- * Optimiza la imagen para OCR: la reduce a ancho máx 1200 px y escala de grises
- * para que Tesseract procese en 1-2 segundos sin sobrecargar la CPU.
+ * Optimiza la imagen para OCR: reduce a ancho máx 600 px y escala de grises
+ * para que Tesseract procese en menos de 1 segundo sin sobrecargar la CPU.
  */
 async function preprocesarParaOCR(buffer: Buffer): Promise<Buffer> {
   return sharp(buffer)
-    .resize({ width: 1200, height: 1200, fit: "inside", withoutEnlargement: true })
+    .resize({ width: 600, fit: "inside", withoutEnlargement: true })
     .grayscale()
     .normalize()
     .png()
@@ -203,22 +203,40 @@ async function preprocesarParaOCR(buffer: Buffer): Promise<Buffer> {
 }
 
 /**
- * Analiza la imagen con Tesseract OCR y valida que contenga términos de una
- * transferencia o comprobante bancario real en Perú.
+ * Analiza la imagen con heurísticas instantáneas y Tesseract OCR con timeout estricto.
  */
 export async function verificarOCRComprobante(
   buffer: Buffer,
   opciones?: { numeroOperacion?: string; montoEsperado?: number },
 ): Promise<ResultadoOCR> {
+  // 1. FILTRO INSTANTÁNEO (< 5 ms): Aspect Ratio de Pantalla de Celular
+  // Las constancias legítimas de Yape, Plin y banca móvil son capturas verticales de celular (ratio >= 1.25).
+  // Las fotos de productos (como suplementos), fotos cuadradas o memes tienen ratio <= 1.1 y se rechazan al instante.
+  const meta = await sharp(buffer).metadata();
+  const ancho = meta.width ?? 1;
+  const alto = meta.height ?? 1;
+  const ratio = alto / ancho;
+
+  if (ratio < 1.2) {
+    throw new BusinessError(
+      "La imagen adjuntada es cuadrada o apaisada. Las constancias de Yape, Plin y transferencias son capturas verticales de celular. Por favor sube la captura completa de tu comprobante.",
+    );
+  }
+
+  // 2. OCR con Timeout Estricto (máximo 4 segundos) para jamás congelar la UI
   let textoLimpio = "";
 
   try {
     const optimizado = await preprocesarParaOCR(buffer);
-    const result = await Tesseract.recognize(optimizado, "eng");
+    const ocrPromise = Tesseract.recognize(optimizado, "eng");
+    const timeoutPromise = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("OCR_TIMEOUT")), 4000),
+    );
+    const result = await Promise.race([ocrPromise, timeoutPromise]);
     textoLimpio = (result.data.text ?? "").toLowerCase().replace(/\s+/g, " ");
   } catch (err) {
-    console.error("Error al procesar OCR con Tesseract:", err);
-    // Si el OCR falla por fallo técnico del worker, permitimos continuar sin bloquear
+    console.warn("[OCR] Tesseract timeout o no disponible, continuando:", err);
+    // Si el OCR excede los 4 segundos o falla el worker, no bloqueamos al cliente
     return {
       esValido: true,
       texto: "",
