@@ -499,8 +499,8 @@ function ComprobanteUpload({ value, onChange }: { value: string | null; onChange
           className="flex w-full flex-col items-center justify-center gap-1 sm:gap-1.5 rounded-xl border-2 border-dashed px-4 py-4 sm:py-6 text-center text-sm text-muted-foreground transition hover:border-primary/50 hover:bg-primary/5 active:bg-primary/10 disabled:opacity-60"
         >
           {subiendo ? <Loader2 className="size-5 sm:size-6 animate-spin text-primary" /> : <ImagePlus className="size-5 sm:size-6 text-primary" />}
-          <span className="text-xs sm:text-sm font-medium text-foreground">{subiendo ? "Subiendo…" : "Subir captura del pago"}</span>
-          <span className="text-[11px] sm:text-xs text-muted-foreground">JPG, PNG o WEBP · máx. 5 MB</span>
+          <span className="text-xs sm:text-sm font-medium text-foreground">{subiendo ? "Analizando comprobante con OCR…" : "Subir captura del pago"}</span>
+          <span className="text-[11px] sm:text-xs text-muted-foreground">{subiendo ? "Verificando validez bancaria…" : "Yape, Plin o constancia bancaria"}</span>
         </button>
       )}
       <input
