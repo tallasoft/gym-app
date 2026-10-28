@@ -170,6 +170,55 @@ export async function cerrarSesion(input: {
   });
 }
 
+/**
+ * Cierre de contingencia administrativa: permite a un administrador cerrar una caja
+ * abandonada por un cajero anterior (ej: terminó su turno y olvidó cerrar).
+ * Exige PIN de Administrador y deja registrado quién forzó el cierre y el motivo.
+ */
+export async function cierreForzado(input: {
+  sesionId: number;
+  montoFinalReal: number;
+  fondoParaSiguiente: number;
+  motivo: string;
+  pinAdmin: string;
+  cerradoPor: string;
+}) {
+  if (!input.motivo.trim()) fail("Indique el motivo del cierre forzado.");
+  if (input.montoFinalReal < 0) fail("El monto físico contado no puede ser negativo.");
+  if (input.fondoParaSiguiente < 0) fail("El fondo para el siguiente turno no puede ser negativo.");
+  if (input.fondoParaSiguiente > input.montoFinalReal) {
+    fail("El fondo para el siguiente turno no puede superar el efectivo contado.");
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const admin = await validarPinAdmin(input.pinAdmin, tx);
+    const sesion = await tx.sesionCaja.findUnique({ where: { id: input.sesionId } });
+    if (!sesion) fail("Sesión de caja no encontrada.");
+    if (sesion.estado !== "ABIERTA") fail("La sesión ya fue cerrada.");
+
+    const resumen = await construirResumen(sesion.id, tx);
+    const diferencia = round2(input.montoFinalReal - resumen.montoEsperadoEfectivo);
+    const estado = diferencia === 0 ? "CUADRADA" : diferencia < 0 ? "FALTANTE" : "SOBRANTE";
+
+    const nota = `[CIERRE FORZADO - Admin: ${admin} | Operador: ${input.cerradoPor}]: ${input.motivo.trim()}`;
+    const observacionesFinal = sesion.observaciones ? `${sesion.observaciones} | ${nota}` : nota;
+
+    return tx.sesionCaja.update({
+      where: { id: sesion.id },
+      data: {
+        montoFinalEsperado: resumen.montoEsperadoEfectivo,
+        montoFinalReal: input.montoFinalReal,
+        diferencia,
+        fondoParaSiguiente: input.fondoParaSiguiente,
+        estado,
+        cierreAt: nowLocal(),
+        observaciones: observacionesFinal,
+        resumenJson: JSON.stringify(resumen),
+      },
+    });
+  });
+}
+
 export async function registrarMovimiento(input: {
   tipo: "EGRESO" | "RETIRO_FONDOS";
   descripcion: string;

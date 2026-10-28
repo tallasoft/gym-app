@@ -14,6 +14,7 @@ import {
   LockOpen,
   Receipt,
   RotateCcw,
+  ShieldAlert,
   Smartphone,
   User,
   Wallet,
@@ -31,7 +32,13 @@ import { anular } from "@/actions/ventas";
 import { METODOS_PAGO, METODO_PAGO_LABEL, TIPO_COMPROBANTE_LABEL, type MetodoPagoT } from "@/lib/constants";
 import { formatDateTime, formatTime } from "@/lib/dates";
 import { cn, formatMoney } from "@/lib/utils";
-import { AbrirCajaCard, CerrarCajaDialog, CierreResultDialog, MovimientoDialog } from "./caja-dialogs";
+import {
+  AbrirCajaCard,
+  CerrarCajaDialog,
+  CierreForzadoDialog,
+  CierreResultDialog,
+  MovimientoDialog,
+} from "./caja-dialogs";
 import { HistorialTab } from "./historial-tab";
 import type { CierreResultado } from "@/actions/caja";
 import {
@@ -75,7 +82,10 @@ export function CajaView({
   const [tab, setTab] = React.useState("actual");
   const [mov, setMov] = React.useState<"EGRESO" | "RETIRO_FONDOS" | null>(null);
   const [cerrando, setCerrando] = React.useState(false);
+  const [forzandoCierre, setForzandoCierre] = React.useState(false);
   const [resultado, setResultado] = React.useState<CierreResultado | null>(null);
+
+  const esOtroOperador = actual ? actual.sesion.username !== usuario : false;
 
   return (
     <div className="grid gap-5">
@@ -83,19 +93,31 @@ export function CajaView({
         title="Caja"
         description="Apertura, movimientos y cierre de caja por turno"
         actions={
-          actual &&
-          puedeOperar && (
-            <>
-              <Button variant="outline" onClick={() => setMov("EGRESO")}>
-                <ArrowUpCircle /> Registrar egreso
-              </Button>
-              <Button variant="outline" onClick={() => setMov("RETIRO_FONDOS")}>
-                <ArrowDownCircle /> Retiro de fondos
-              </Button>
-              <Button variant="destructive" onClick={() => setCerrando(true)}>
-                <Lock /> Cerrar caja
-              </Button>
-            </>
+          actual && (
+            <div className="flex flex-wrap items-center gap-2">
+              {puedeOperar && (
+                <>
+                  <Button variant="outline" onClick={() => setMov("EGRESO")}>
+                    <ArrowUpCircle /> Registrar egreso
+                  </Button>
+                  <Button variant="outline" onClick={() => setMov("RETIRO_FONDOS")}>
+                    <ArrowDownCircle /> Retiro de fondos
+                  </Button>
+                  <Button variant="destructive" onClick={() => setCerrando(true)}>
+                    <Lock /> Cerrar caja
+                  </Button>
+                </>
+              )}
+              {(esAdmin || esOtroOperador) && (
+                <Button
+                  variant="outline"
+                  className="border-warning/40 text-warning hover:bg-warning/10"
+                  onClick={() => setForzandoCierre(true)}
+                >
+                  <ShieldAlert /> Cierre forzado
+                </Button>
+              )}
+            </div>
           )
         }
       />
@@ -124,7 +146,28 @@ export function CajaView({
               </Card>
             )
           ) : (
-            <SesionAbierta {...actual} puedeOperar={puedeOperar} esAdmin={esAdmin} />
+            <>
+              {esOtroOperador && (
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-3.5 text-sm">
+                  <div className="flex items-center gap-2.5">
+                    <ShieldAlert className="size-5 shrink-0 text-warning" />
+                    <div>
+                      <p className="font-semibold text-foreground">Turno abierto por otro operador ({actual.sesion.username})</p>
+                      <p className="text-xs text-muted-foreground">Si el operador anterior olvidó cerrar la caja al retirarse, un Administrador puede realizar un Cierre Forzado para liberar la caja y permitir tu apertura.</p>
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="border-warning/40 text-warning hover:bg-warning/20 shrink-0"
+                    onClick={() => setForzandoCierre(true)}
+                  >
+                    <ShieldAlert className="size-3.5" /> Forzar cierre
+                  </Button>
+                </div>
+              )}
+              <SesionAbierta {...actual} puedeOperar={puedeOperar} esAdmin={esAdmin} />
+            </>
           )}
         </TabsContent>
 
@@ -142,6 +185,15 @@ export function CajaView({
             sesion={actual.sesion}
             onClosed={(r) => {
               setCerrando(false);
+              setResultado(r);
+            }}
+          />
+          <CierreForzadoDialog
+            open={forzandoCierre}
+            onOpenChange={setForzandoCierre}
+            sesion={actual.sesion}
+            onClosed={(r) => {
+              setForzandoCierre(false);
               setResultado(r);
             }}
           />

@@ -7,7 +7,7 @@ import { requireUser } from "@/lib/auth";
 import { fail, run } from "@/lib/action";
 import { num, plain } from "@/lib/serialize";
 import { round2 } from "@/lib/utils";
-import { abrirSesion, cerrarSesion, getSesionActiva, registrarMovimiento, type ResumenCaja } from "@/server/caja";
+import { abrirSesion, cerrarSesion, cierreForzado, getSesionActiva, registrarMovimiento, type ResumenCaja } from "@/server/caja";
 
 const txt = z
   .string()
@@ -70,6 +70,40 @@ export async function cerrarCaja(input: z.input<typeof cerrarSchema>) {
       montoFinalReal: round2(d.montoFinalReal),
       fondoParaSiguiente: round2(d.fondoParaSiguiente),
       observaciones: d.observaciones,
+    });
+    revalidar();
+    return {
+      id: s.id,
+      turno: s.turno,
+      montoFinalEsperado: num(s.montoFinalEsperado),
+      montoFinalReal: num(s.montoFinalReal),
+      diferencia: num(s.diferencia),
+      fondoParaSiguiente: num(s.fondoParaSiguiente),
+      estado: s.estado,
+    };
+  });
+}
+
+const forzarCierreSchema = z.object({
+  montoFinalReal: monto("El efectivo contado no puede ser negativo"),
+  fondoParaSiguiente: monto("El fondo para el siguiente turno no puede ser negativo"),
+  motivo: z.string().trim().min(5, "Indica el motivo del cierre forzado"),
+  pin: z.string().trim().min(4, "Ingresa el PIN de administrador"),
+});
+
+export async function forzarCierreCaja(input: z.input<typeof forzarCierreSchema>) {
+  return run(async (): Promise<CierreResultado> => {
+    const user = await requireUser("caja:operar");
+    const d = forzarCierreSchema.parse(input);
+    const sesion = await getSesionActiva();
+    if (!sesion) fail("No hay una sesión de caja abierta.");
+    const s = await cierreForzado({
+      sesionId: sesion.id,
+      montoFinalReal: round2(d.montoFinalReal),
+      fondoParaSiguiente: round2(d.fondoParaSiguiente),
+      motivo: d.motivo,
+      pinAdmin: d.pin,
+      cerradoPor: user.username,
     });
     revalidar();
     return {

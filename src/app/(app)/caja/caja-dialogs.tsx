@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { AlertTriangle, CheckCircle2, EyeOff, LockOpen, ShieldAlert, TrendingDown, TrendingUp } from "lucide-react";
-import { abrirCaja, cerrarCaja, registrarEgreso, retirarFondos, type CierreResultado } from "@/actions/caja";
+import { abrirCaja, cerrarCaja, forzarCierreCaja, registrarEgreso, retirarFondos, type CierreResultado } from "@/actions/caja";
 import { Button } from "@/components/ui/button";
 import { Input, NativeSelect, Textarea } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
@@ -308,6 +308,124 @@ function CerrarCajaInner({ open, onOpenChange, sesion, onClosed }: CerrarProps) 
             </Button>
             <Button type="submit" variant="destructive" disabled={!valid} loading={pending}>
               {confirmar ? "Sí, confirmar y cerrar caja" : "Cerrar caja"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function CierreForzadoDialog({
+  open,
+  onOpenChange,
+  sesion,
+  onClosed,
+}: CerrarProps) {
+  const [contado, setContado] = React.useState("");
+  const [fondo, setFondo] = React.useState("");
+  const [motivo, setMotivo] = React.useState("");
+  const [pin, setPin] = React.useState("");
+  const { pending, exec } = useAction();
+
+  const c = toNum(contado);
+  const f = fondo === "" ? 0 : toNum(fondo);
+  const errFondo = Number.isFinite(c) && Number.isFinite(f) && f > c ? "No puede superar el efectivo contado." : null;
+  const valid =
+    contado !== "" &&
+    Number.isFinite(c) &&
+    c >= 0 &&
+    Number.isFinite(f) &&
+    f >= 0 &&
+    !errFondo &&
+    motivo.trim().length >= 5 &&
+    pin.length >= 4;
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!valid) return;
+    exec(
+      () =>
+        forzarCierreCaja({
+          montoFinalReal: round2(c),
+          fondoParaSiguiente: round2(f),
+          motivo: motivo.trim(),
+          pin,
+        }),
+      {
+        success: "Cierre forzado completado exitosamente",
+        onSuccess: onClosed,
+      },
+    );
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !pending && onOpenChange(o)}>
+      <DialogContent size="md">
+        <form onSubmit={submit} className="contents">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <ShieldAlert className="size-5" /> Cierre forzado de contingencia
+            </DialogTitle>
+            <DialogDescription>
+              Cierra administrativamente la caja abierta de <strong>{sesion.username}</strong> (turno {sesion.turno}).
+              Esta acción requiere autorización con PIN de Administrador.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody className="grid gap-4">
+            <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
+              ⚠️ <strong>Uso de emergencia:</strong> Utiliza esta opción si el cajero anterior se retiró sin cerrar su turno. Permite auditar el dinero actual en el cajón y desbloquear el sistema para el nuevo turno.
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Efectivo físico encontrado (S/)" required hint="Dinero real contado en el cajón.">
+                <Input
+                  inputMode="decimal"
+                  value={contado}
+                  onChange={(e) => setContado(money(e.target.value))}
+                  placeholder="0.00"
+                  className="tabular text-right font-semibold"
+                  autoFocus
+                />
+              </Field>
+              <Field label="Fondo dejado para nuevo turno (S/)" error={errFondo} hint="Monto con el que iniciará el nuevo cajero.">
+                <Input
+                  inputMode="decimal"
+                  value={fondo}
+                  onChange={(e) => setFondo(money(e.target.value))}
+                  placeholder="0.00"
+                  className="tabular text-right"
+                />
+              </Field>
+            </div>
+
+            <Field label="Motivo del cierre forzado" required>
+              <Textarea
+                value={motivo}
+                onChange={(e) => setMotivo(e.target.value)}
+                rows={2}
+                maxLength={500}
+                placeholder="Ej: Empleado del turno mañana se retiró sin cerrar caja..."
+              />
+            </Field>
+
+            <Field label="PIN de administrador" required hint="Un administrador debe validar y autorizar esta contingencia.">
+              <Input
+                type="password"
+                inputMode="numeric"
+                maxLength={6}
+                value={pin}
+                onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+                className="font-mono tracking-[0.4em]"
+              />
+            </Field>
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
+              Cancelar
+            </Button>
+            <Button type="submit" variant="destructive" disabled={!valid} loading={pending}>
+              Autorizar y cerrar turno
             </Button>
           </DialogFooter>
         </form>
