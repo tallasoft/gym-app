@@ -20,9 +20,14 @@ export async function GET(_req: Request, { params }: { params: Promise<{ path: s
   }
   if (!archivo) return new Response("Not found", { status: 404 });
 
+  const esPrivado = nombre.startsWith("empresas/");
+  const cacheControl = esPrivado
+    ? "private, no-cache, no-store, must-revalidate"
+    : "public, max-age=31536000, immutable";
+
   const headers: Record<string, string> = {
     "Content-Type": type,
-    "Cache-Control": "public, max-age=31536000, immutable",
+    "Cache-Control": cacheControl,
     "X-Content-Type-Options": "nosniff",
     "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
   };

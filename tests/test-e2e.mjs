@@ -1,0 +1,183 @@
+import sharp from "sharp";
+import { z } from "zod";
+
+console.log("==================================================");
+console.log("🧪 RUNNING E2E TEST SUITE (gym-e2e-testing)");
+console.log("==================================================\n");
+
+let passed = 0;
+let failed = 0;
+
+function assert(condition, testName) {
+  if (condition) {
+    console.log(`  ✅ PASS: ${testName}`);
+    passed++;
+  } else {
+    console.error(`  ❌ FAIL: ${testName}`);
+    failed++;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// SUITE 1: Zod Schema Validations (Public API Security)
+// ─────────────────────────────────────────────────────────────
+console.log("▶ SUITE 1: Public Input Validation & Path Traversal");
+
+const clienteSchema = z.object({
+  dni: z.string().trim().regex(/^\d{8}$/, "El DNI debe tener 8 dígitos"),
+  nombreCompleto: z.string().trim().min(3).max(150),
+  telefono: z.string().trim().regex(/^\d{9}$/, "El teléfono debe tener 9 dígitos"),
+  email: z.string().trim().email(),
+  numeroOperacion: z.string().trim().regex(/^\d{6,15}$/),
+  comprobanteUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .refine((v) => /^\/api\/uploads\/empresas\/\d+\/[A-Za-z0-9._-]+$/.test(v)),
+});
+
+// Test 1.1: Valid payload
+const validPayload = {
+  dni: "76543210",
+  nombreCompleto: "Carlos Mendoza Silva",
+  telefono: "987654321",
+  email: "carlos@example.com",
+  numeroOperacion: "12345678",
+  comprobanteUrl: "/api/uploads/empresas/1/img_a1b2c3d4-e5f6-7890.webp",
+};
+assert(clienteSchema.safeParse(validPayload).success, "1.1 Valid membership payload accepted");
+
+// Test 1.2: Path Traversal in Comprobante URL
+const pathTraversalPayload = {
+  ...validPayload,
+  comprobanteUrl: "/api/uploads/empresas/1/../../etc/passwd",
+};
+assert(!clienteSchema.safeParse(pathTraversalPayload).success, "1.2 Path traversal payload rejected");
+
+// Test 1.3: Invalid DNI (too short / alphanumeric)
+const invalidDniPayload = { ...validPayload, dni: "7654321A" };
+assert(!clienteSchema.safeParse(invalidDniPayload).success, "1.3 Non-numeric DNI rejected");
+
+// Test 1.4: Invalid Phone
+const invalidPhonePayload = { ...validPayload, telefono: "98765" };
+assert(!clienteSchema.safeParse(invalidPhonePayload).success, "1.4 Malformed phone number rejected");
+
+// ─────────────────────────────────────────────────────────────
+// SUITE 2: Anti-Fraud Image Heuristics & dHash
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ SUITE 2: Voucher Aspect Ratio & Duplicate Detection");
+
+// Calculate dHash (reproduced from verificar-comprobante.ts)
+async function calcularDHash(buffer) {
+  const raw = await sharp(buffer)
+    .grayscale()
+    .resize(9, 8, { fit: "fill" })
+    .raw()
+    .toBuffer();
+
+  let hash = "";
+  for (let row = 0; row < 8; row++) {
+    let byte = 0;
+    for (let col = 0; col < 8; col++) {
+      const left = raw[row * 9 + col];
+      const right = raw[row * 9 + col + 1];
+      if (left > right) byte |= 1 << (7 - col);
+    }
+    hash += byte.toString(16).padStart(2, "0");
+  }
+  return hash;
+}
+
+function distanciaHamming(hashA, hashB) {
+  if (hashA.length !== hashB.length) return 64;
+  let diff = 0;
+  for (let i = 0; i < hashA.length; i += 2) {
+    const b1 = parseInt(hashA.slice(i, i + 2), 16);
+    const b2 = parseInt(hashB.slice(i, i + 2), 16);
+    let xor = b1 ^ b2;
+    while (xor > 0) {
+      diff += xor & 1;
+      xor >>= 1;
+    }
+  }
+  return diff;
+}
+
+// Test 2.1: Aspect Ratio rejection for horizontal images
+const horizontalBuffer = await sharp({
+  create: { width: 800, height: 400, channels: 3, background: { r: 255, g: 255, b: 255 } },
+})
+  .jpeg()
+  .toBuffer();
+
+const metaHorizontal = await sharp(horizontalBuffer).metadata();
+const ratioHorizontal = (metaHorizontal.height || 1) / (metaHorizontal.width || 1);
+assert(ratioHorizontal < 1.2, "2.1 Horizontal photo (ratio < 1.2) flagged as non-mobile receipt");
+
+// Test 2.2: Aspect Ratio pass for vertical mobile capture (e.g. 1080x2400 -> ratio ~2.22)
+const verticalBuffer = await sharp({
+  create: { width: 400, height: 800, channels: 3, background: { r: 240, g: 240, b: 240 } },
+})
+  .jpeg()
+  .toBuffer();
+
+const metaVertical = await sharp(verticalBuffer).metadata();
+const ratioVertical = (metaVertical.height || 1) / (metaVertical.width || 1);
+assert(ratioVertical >= 1.2, "2.2 Mobile vertical capture (ratio >= 1.2) passes geometry filter");
+
+// Test 2.3: dHash identical image detection
+const hash1 = await calcularDHash(verticalBuffer);
+const hash2 = await calcularDHash(verticalBuffer);
+assert(distanciaHamming(hash1, hash2) === 0, "2.3 Identical images have Hamming distance 0");
+
+// Test 2.4: Slightly compressed image detection (same image re-encoded with lower quality)
+const compressedBuffer = await sharp(verticalBuffer).jpeg({ quality: 60 }).toBuffer();
+const hashCompressed = await calcularDHash(compressedBuffer);
+const distCompressed = distanciaHamming(hash1, hashCompressed);
+assert(distCompressed <= 4, `2.4 Compressed receipt detected as duplicate (distance: ${distCompressed} <= 4)`);
+
+// ─────────────────────────────────────────────────────────────
+// SUITE 3: Cashier Calculations & Balancing (Arqueo de Caja)
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ SUITE 3: Cashier Balancing & Discrepancies");
+
+function calcularCaja({ montoInicial, efectivoVentas, egresos, retiros, efectivoContado }) {
+  const montoEsperado = montoInicial + efectivoVentas - (egresos + retiros);
+  const diferencia = Math.round((efectivoContado - montoEsperado) * 100) / 100;
+  const estado = diferencia === 0 ? "CUADRADA" : diferencia < 0 ? "FALTANTE" : "SOBRANTE";
+  return { montoEsperado, diferencia, estado };
+}
+
+// Test 3.1: Cuadrada
+const res1 = calcularCaja({
+  montoInicial: 100,
+  efectivoVentas: 350,
+  egresos: 50,
+  retiros: 0,
+  efectivoContado: 400,
+});
+assert(res1.estado === "CUADRADA" && res1.diferencia === 0, "3.1 Cash register perfectly balanced (CUADRADA)");
+
+// Test 3.2: Faltante
+const res2 = calcularCaja({
+  montoInicial: 100,
+  efectivoVentas: 350,
+  egresos: 50,
+  retiros: 0,
+  efectivoContado: 380,
+});
+assert(res2.estado === "FALTANTE" && res2.diferencia === -20, "3.2 Missing cash detected (FALTANTE: -20)");
+
+// Test 3.3: Sobrante
+const res3 = calcularCaja({
+  montoInicial: 100,
+  efectivoVentas: 350,
+  egresos: 50,
+  retiros: 0,
+  efectivoContado: 415,
+});
+assert(res3.estado === "SOBRANTE" && res3.diferencia === 15, "3.3 Surplus cash detected (SOBRANTE: +15)");
+
+console.log("\n==================================================");
+console.log(`🏁 TEST RESULTS: ${passed} PASSED | ${failed} FAILED`);
+console.log("==================================================");

@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Clock,
   CreditCard,
+  ExternalLink,
   Filter,
   History,
   IdCard,
@@ -76,14 +77,24 @@ export function AsistenciaView({
         title="Control de acceso"
         description="Registra el ingreso de los socios por DNI o reconocimiento facial."
         actions={
-          <TabsList>
-            <TabsTrigger value="control">
-              <ScanLine /> Control
-            </TabsTrigger>
-            <TabsTrigger value="historial">
-              <History /> Historial
-            </TabsTrigger>
-          </TabsList>
+          <div className="flex flex-wrap items-center gap-2">
+            {canRegistrar && (
+              <Button asChild variant="outline" size="sm">
+                <Link href="/kiosco" target="_blank" rel="noopener noreferrer">
+                  <ExternalLink className="size-4" />
+                  <span>Modo Kiosco (Otra pestaña)</span>
+                </Link>
+              </Button>
+            )}
+            <TabsList>
+              <TabsTrigger value="control">
+                <ScanLine /> Control
+              </TabsTrigger>
+              <TabsTrigger value="historial">
+                <History /> Historial
+              </TabsTrigger>
+            </TabsList>
+          </div>
         }
       />
 

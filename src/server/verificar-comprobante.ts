@@ -108,8 +108,7 @@ export async function verificarDuplicidadComprobante(
   const nuevoHash = await calcularDHash(buffer);
 
   for (const existente of memoriaHashes.values()) {
-    if (existente.empresaId !== empresaId) continue;
-    // Si la URL es la misma (mismo request de edición), permitir
+    // Si la URL es la misma (mismo request de edición/reintento), permitir
     if (existente.url === url) continue;
 
     const distancia = distanciaHamming(nuevoHash, existente.hash);
