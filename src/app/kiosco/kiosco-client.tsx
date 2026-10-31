@@ -326,7 +326,7 @@ export function KioscoClient({
                   {result.ok ? <CheckCircle2 className="size-12" /> : <XCircle className="size-12" />}
                 </div>
 
-                <Badge tone={result.ok ? "success" : "destructive"} className="px-3 py-1 text-xs font-bold uppercase tracking-widest">
+                <Badge tone={result.ok ? "success" : "danger"} className="px-3 py-1 text-xs font-bold uppercase tracking-widest">
                   {result.ok ? "Acceso Concedido" : "Acceso Denegado"}
                 </Badge>
 
