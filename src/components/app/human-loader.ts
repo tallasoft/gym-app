@@ -3,14 +3,21 @@
 /**
  * Carga perezosa de Human.js (reconocimiento facial) desde CDN.
  * La instancia se cachea para reutilizarse entre registro facial y control de acceso.
+ *
+ * La versión va fija: los rostros registrados son embeddings del modelo de esta versión; si el CDN
+ * sirviera otra, podrían dejar de coincidir. Cambiarla obliga a volver a registrar a los socios.
  */
 
-const HUMAN_SRC = "https://cdn.jsdelivr.net/npm/@vladmandic/human/dist/human.js";
-const MODELS_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/human/models/";
+const HUMAN_VERSION = "3.3.6";
+const HUMAN_SRC = `https://cdn.jsdelivr.net/npm/@vladmandic/human@${HUMAN_VERSION}/dist/human.js`;
+const MODELS_URL = `https://cdn.jsdelivr.net/npm/@vladmandic/human@${HUMAN_VERSION}/models/`;
 
 export const HUMAN_CONFIG = {
   modelBasePath: MODELS_URL,
   backend: "webgl",
+  // Sin caché entre fotogramas: cada lectura calcula el embedding del rostro actual (con caché,
+  // al cambiar de persona podía seguir comparando el resultado del fotograma anterior)
+  cacheSensitivity: 0,
   face: {
     enabled: true,
     detector: { enabled: true, rotation: true, return: true, maxDetected: 1 },

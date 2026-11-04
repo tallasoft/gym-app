@@ -24,9 +24,9 @@ import {
   VolumeX,
   XCircle,
 } from "lucide-react";
-import { registrarIngresoDni, obtenerRostros, type RostroSocio } from "@/actions/asistencia";
+import { registrarIngresoDni } from "@/actions/asistencia";
 import type { ResultadoIngreso } from "@/server/asistencia";
-import { loadHuman, faceSimilarity } from "@/components/app/human-loader";
+import { useEscanerFacial, type TextosEscaner } from "@/components/app/face-recognition";
 import { PageHeader, EmptyState } from "@/components/app/page-header";
 import { DataTable, Segmented, type Column } from "@/components/app/data-table";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -47,10 +47,6 @@ type Ingreso = {
 type Tab = "control" | "historial";
 type Modo = "dni" | "facial";
 
-const UMBRAL_SIMILITUD = 0.65;
-const MARGEN_MINIMO = 0.05;
-const FRAMES_CONFIRMACION = 2;
-const COOLDOWN_MS = 15_000;
 
 export function AsistenciaView({
   canRegistrar,
@@ -358,197 +354,20 @@ function ResultItem({ icon, label, value }: { icon: React.ReactNode; label: stri
 
 // ───────────────────────────── Reconocimiento facial ─────────────────────────────
 
-type ScanStatus = { text: string; tone: "info" | "success" | "warning" | "danger"; loading?: boolean };
-
-const STATUS_IDLE: ScanStatus = { text: "Alinee su rostro frente a la cámara.", tone: "info" };
-
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-
-function bestMatch(human: unknown, embedding: number[], rostros: RostroSocio[]) {
-  let best: RostroSocio | null = null;
-  let topScore = 0;
-  let secondScore = 0;
-
-  for (const r of rostros) {
-    let socioMax = 0;
-    for (const d of r.descriptors) {
-      if (d.length !== embedding.length) continue;
-      const s = faceSimilarity(human, embedding, d);
-      if (s > socioMax) socioMax = s;
-    }
-    if (socioMax > topScore) {
-      secondScore = topScore;
-      topScore = socioMax;
-      best = r;
-    } else if (socioMax > secondScore) {
-      secondScore = socioMax;
-    }
-  }
-
-  if (!best || topScore < UMBRAL_SIMILITUD) return null;
-  // Si hay más de un socio con rostro registrado, descartar coincidencias ambiguas
-  if (rostros.length > 1 && topScore - secondScore < MARGEN_MINIMO) {
-    return null;
-  }
-  return { socio: best, similarity: topScore };
-}
-
-function cameraError(e: unknown): string {
-  const name = e instanceof DOMException ? e.name : "";
-  if (name === "NotAllowedError" || name === "SecurityError") return "Permiso de cámara denegado. Habilítalo en el navegador.";
-  if (name === "NotFoundError" || name === "OverconstrainedError") return "No se encontró ninguna cámara conectada.";
-  if (name === "NotReadableError") return "La cámara está siendo usada por otra aplicación.";
-  return e instanceof Error ? e.message : "No se pudo iniciar el reconocimiento facial.";
-}
+const TEXTOS_ESCANER: TextosEscaner = {
+  idle: "Alinee su rostro frente a la cámara.",
+  cargandoModelos: "Cargando modelos de reconocimiento…",
+  sinRostros: "No hay socios con rostro registrado. Regístralo desde la ficha del socio.",
+  camara: "Iniciando cámara…",
+  buscando: "Rostro detectado — buscando coincidencia…",
+  verificando: (pct) => `Verificando identidad (${pct}%)…`,
+  registrado: (s) => `Ingreso registrado. Próxima detección en ${s} s`,
+  noRegistrado: (s) => `Acceso no registrado. Próxima detección en ${s} s`,
+};
 
 function FacialScanner({ onMatch }: { onMatch: (dni: string) => Promise<ResultadoIngreso | null> }) {
   const videoRef = React.useRef<HTMLVideoElement>(null);
-  const onMatchRef = React.useRef(onMatch);
-  const [status, setStatus] = React.useState<ScanStatus>({ text: "Preparando…", tone: "info", loading: true });
-  const [faceOn, setFaceOn] = React.useState(false);
-  const [rostros, setRostros] = React.useState<number | null>(null);
-  const [attempt, setAttempt] = React.useState(0);
-
-  React.useEffect(() => {
-    onMatchRef.current = onMatch;
-  });
-
-  React.useEffect(() => {
-    let cancelled = false;
-    let stream: MediaStream | null = null;
-    const video = videoRef.current;
-
-    (async () => {
-      try {
-        setStatus({ text: "Cargando modelos de reconocimiento…", tone: "info", loading: true });
-        const human = await loadHuman();
-        if (cancelled) return;
-
-        setStatus({ text: "Cargando rostros registrados…", tone: "info", loading: true });
-        const r = await obtenerRostros();
-        if (cancelled) return;
-        if (!r.ok) throw new Error(r.error);
-        const lista = r.data;
-        setRostros(lista.length);
-        if (!lista.length) {
-          setStatus({
-            text: "No hay socios con rostro registrado. Regístralo desde la ficha del socio.",
-            tone: "warning",
-          });
-          return;
-        }
-
-        if (!navigator.mediaDevices?.getUserMedia) throw new Error("Este navegador no permite acceder a la cámara.");
-        setStatus({ text: "Iniciando cámara…", tone: "info", loading: true });
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: {
-              facingMode: "user",
-              width: { ideal: 1280, min: 640 },
-              height: { ideal: 720, min: 480 },
-            },
-            audio: false,
-          });
-        } catch (e) {
-          throw new Error(cameraError(e));
-        }
-        if (cancelled || !video) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        video.srcObject = stream;
-        await video.play().catch(() => undefined);
-        setStatus(STATUS_IDLE);
-
-        let consecutiveMatches = 0;
-        let lastMatchedId: number | null = null;
-
-        while (!cancelled) {
-          if (video.readyState < 2) {
-            await sleep(300);
-            continue;
-          }
-          let embedding: number[] | null = null;
-          try {
-            const result = await human.detect(video);
-            const face = result?.face?.[0];
-            const scoreVal = typeof face?.score === "number" ? face.score : null;
-            // Filtrar detecciones con baja confianza (desenfoque o sombras)
-            if (face?.embedding?.length && (scoreVal === null || scoreVal >= 0.55)) {
-              embedding = Array.from(face.embedding as ArrayLike<number>);
-            }
-          } catch (e) {
-            console.error("[facial] detect", e);
-          }
-          if (cancelled) break;
-
-          if (!embedding) {
-            consecutiveMatches = 0;
-            lastMatchedId = null;
-            setFaceOn(false);
-            setStatus(STATUS_IDLE);
-            await sleep(350);
-            continue;
-          }
-          setFaceOn(true);
-
-          const match = bestMatch(human, embedding, lista);
-          if (!match) {
-            consecutiveMatches = 0;
-            lastMatchedId = null;
-            setStatus({ text: "Rostro detectado — buscando coincidencia…", tone: "info" });
-            await sleep(350);
-            continue;
-          }
-
-          // Confirmación multi-frame: requiere consistencia en lecturas consecutivas
-          if (match.socio.id === lastMatchedId) {
-            consecutiveMatches++;
-          } else {
-            consecutiveMatches = 1;
-            lastMatchedId = match.socio.id;
-          }
-
-          if (consecutiveMatches < FRAMES_CONFIRMACION) {
-            setStatus({
-              text: `Verificando identidad (${Math.round(match.similarity * 100)}%)…`,
-              tone: "info",
-              loading: true,
-            });
-            await sleep(150);
-            continue;
-          }
-
-          // Confirmado con éxito
-          consecutiveMatches = 0;
-          lastMatchedId = null;
-          setStatus({ text: `Identificado: ${match.socio.nombreCompleto}`, tone: "success", loading: true });
-          const res = await onMatchRef.current(match.socio.dni);
-
-          const end = Date.now() + COOLDOWN_MS;
-          while (!cancelled && Date.now() < end) {
-            const s = Math.ceil((end - Date.now()) / 1000);
-            setStatus(
-              res?.ok
-                ? { text: `Ingreso registrado. Próxima detección en ${s} s`, tone: "success" }
-                : { text: `Acceso no registrado. Próxima detección en ${s} s`, tone: "warning" },
-            );
-            await sleep(1000);
-          }
-          setFaceOn(false);
-          setStatus(STATUS_IDLE);
-        }
-      } catch (e) {
-        if (!cancelled) setStatus({ text: e instanceof Error ? e.message : "Error en el reconocimiento facial.", tone: "danger" });
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      stream?.getTracks().forEach((t) => t.stop());
-      if (video) video.srcObject = null;
-    };
-  }, [attempt]);
+  const { status, rostroVisible: faceOn, rostros, reintentar } = useEscanerFacial(videoRef, onMatch, TEXTOS_ESCANER);
 
   const toneCls = {
     info: "bg-black/60 text-white",
@@ -578,7 +397,7 @@ function FacialScanner({ onMatch }: { onMatch: (dni: string) => Promise<Resultad
       <div className="flex items-center justify-center gap-3 text-xs text-muted-foreground">
         {rostros !== null && <span className="tabular">{rostros} rostros registrados</span>}
         {status.tone === "danger" && (
-          <Button variant="outline" size="sm" onClick={() => setAttempt((a) => a + 1)}>
+          <Button variant="outline" size="sm" onClick={reintentar}>
             <RotateCcw /> Reintentar
           </Button>
         )}

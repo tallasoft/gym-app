@@ -7,6 +7,7 @@ import { getCurrentUser, requireUser } from "@/lib/auth";
 import { fail, run } from "@/lib/action";
 import { nowLocal, parseISODate, today } from "@/lib/dates";
 import { dniSchema } from "@/lib/validation";
+import { MAX_MUESTRAS_ROSTRO } from "@/lib/rostro";
 import { empresaActual } from "@/lib/tenant";
 import { verificarLimite } from "@/server/limites";
 
@@ -149,7 +150,7 @@ export async function setEstadoSocio(id: number, estado: "ACTIVO" | "INACTIVO") 
 
 const descriptorsSchema = z
   .array(z.array(z.number().finite()).min(64, "Muestra facial inválida").max(2048))
-  .max(3, "Máximo 3 muestras de rostro");
+  .max(MAX_MUESTRAS_ROSTRO, `Máximo ${MAX_MUESTRAS_ROSTRO} muestras de rostro`);
 
 /**
  * Guarda las muestras faciales (embeddings de Human.js) como JSON array de arrays.

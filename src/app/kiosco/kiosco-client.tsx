@@ -25,9 +25,9 @@ import {
   VolumeX,
   XCircle,
 } from "lucide-react";
-import { registrarIngresoDni, obtenerRostros, type RostroSocio } from "@/actions/asistencia";
+import { registrarIngresoDni } from "@/actions/asistencia";
 import type { ResultadoIngreso } from "@/server/asistencia";
-import { loadHuman, faceSimilarity } from "@/components/app/human-loader";
+import { useEscanerFacial, type TextosEscaner } from "@/components/app/face-recognition";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Avatar } from "@/components/ui/misc";
@@ -42,10 +42,6 @@ type IngresoItem = {
 
 type Modo = "dni" | "facial";
 
-const UMBRAL_SIMILITUD = 0.65;
-const MARGEN_MINIMO = 0.05;
-const FRAMES_CONFIRMACION = 2;
-const COOLDOWN_MS = 15_000;
 
 export function KioscoClient({
   empresa,
@@ -532,207 +528,25 @@ export function KioscoClient({
 // COMPONENTE: Scanner Facial para Kiosco
 // ─────────────────────────────────────────────────────────────
 
-type ScanStatus = { text: string; tone: "info" | "success" | "warning" | "danger"; loading?: boolean };
-
-const STATUS_IDLE: ScanStatus = { text: "Ubíquese de frente a la cámara", tone: "info" };
-
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-
-function bestMatch(human: unknown, embedding: number[], rostros: RostroSocio[]) {
-  let best: RostroSocio | null = null;
-  let topScore = 0;
-  let secondScore = 0;
-
-  for (const r of rostros) {
-    let socioMax = 0;
-    for (const d of r.descriptors) {
-      if (d.length !== embedding.length) continue;
-      const s = faceSimilarity(human, embedding, d);
-      if (s > socioMax) socioMax = s;
-    }
-    if (socioMax > topScore) {
-      secondScore = topScore;
-      topScore = socioMax;
-      best = r;
-    } else if (socioMax > secondScore) {
-      secondScore = socioMax;
-    }
-  }
-
-  if (!best || topScore < UMBRAL_SIMILITUD) return null;
-  if (rostros.length > 1 && topScore - secondScore < MARGEN_MINIMO) {
-    return null;
-  }
-  return { socio: best, similarity: topScore };
-}
-
-function cameraError(e: unknown): string {
-  const name = e instanceof DOMException ? e.name : "";
-  if (name === "NotAllowedError" || name === "SecurityError") return "Permiso de cámara denegado.";
-  if (name === "NotFoundError" || name === "OverconstrainedError") return "No se encontró ninguna cámara.";
-  if (name === "NotReadableError") return "La cámara está siendo usada por otra aplicación.";
-  return e instanceof Error ? e.message : "Error al iniciar cámara.";
-}
+const TEXTOS_ESCANER: TextosEscaner = {
+  idle: "Ubíquese de frente a la cámara",
+  cargandoModelos: "Cargando modelos de IA…",
+  sinRostros: "No hay socios con rostro registrado todavía.",
+  camara: "Activando cámara…",
+  buscando: "Rostro detectado — verificando…",
+  verificando: (pct) => `Identificando (${pct}%)…`,
+  registrado: (s) => `Ingreso registrado. Siguiente en ${s} s`,
+  noRegistrado: (s) => `Acceso no registrado. Siguiente en ${s} s`,
+};
 
 function KioscoFacialScanner({ onMatch }: { onMatch: (dni: string) => Promise<ResultadoIngreso | null> }) {
   const videoRef = React.useRef<HTMLVideoElement>(null);
-  const onMatchRef = React.useRef(onMatch);
-  const [status, setStatus] = React.useState<ScanStatus>({ text: "Iniciando modelos…", tone: "info", loading: true });
-  const [faceDetected, setFaceDetected] = React.useState(false);
-  const [rostrosCount, setRostrosCount] = React.useState<number | null>(null);
-  const [attempt, setAttempt] = React.useState(0);
-
-  React.useEffect(() => {
-    onMatchRef.current = onMatch;
-  });
-
-  React.useEffect(() => {
-    let cancelled = false;
-    let stream: MediaStream | null = null;
-    const video = videoRef.current;
-
-    (async () => {
-      try {
-        setStatus({ text: "Cargando modelos de IA…", tone: "info", loading: true });
-        const human = await loadHuman();
-        if (cancelled) return;
-
-        setStatus({ text: "Cargando socios registrados…", tone: "info", loading: true });
-        const r = await obtenerRostros();
-        if (cancelled) return;
-        if (!r.ok) throw new Error(r.error);
-        const lista = r.data;
-        setRostrosCount(lista.length);
-
-        if (!lista.length) {
-          setStatus({
-            text: "No hay socios con rostro registrado todavía.",
-            tone: "warning",
-          });
-          return;
-        }
-
-        if (!navigator.mediaDevices?.getUserMedia) throw new Error("Cámara no compatible en este navegador.");
-        setStatus({ text: "Activando cámara…", tone: "info", loading: true });
-
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: {
-              facingMode: "user",
-              width: { ideal: 1280, min: 640 },
-              height: { ideal: 720, min: 480 },
-            },
-            audio: false,
-          });
-        } catch (e) {
-          throw new Error(cameraError(e));
-        }
-
-        if (cancelled || !video) {
-          stream?.getTracks().forEach((t) => t.stop());
-          return;
-        }
-
-        video.srcObject = stream;
-        await video.play().catch(() => undefined);
-        setStatus(STATUS_IDLE);
-
-        let consecutiveMatches = 0;
-        let lastMatchedId: number | null = null;
-
-        while (!cancelled) {
-          if (video.readyState < 2) {
-            await sleep(300);
-            continue;
-          }
-
-          let embedding: number[] | null = null;
-          try {
-            const result = await human.detect(video);
-            const face = result?.face?.[0];
-            const scoreVal = typeof face?.score === "number" ? face.score : null;
-            if (face?.embedding?.length && (scoreVal === null || scoreVal >= 0.55)) {
-              embedding = Array.from(face.embedding as ArrayLike<number>);
-            }
-          } catch (e) {
-            console.error("[kiosco facial] detect", e);
-          }
-
-          if (cancelled) break;
-
-          if (!embedding) {
-            consecutiveMatches = 0;
-            lastMatchedId = null;
-            setFaceDetected(false);
-            setStatus(STATUS_IDLE);
-            await sleep(350);
-            continue;
-          }
-
-          setFaceDetected(true);
-          const match = bestMatch(human, embedding, lista);
-
-          if (!match) {
-            consecutiveMatches = 0;
-            lastMatchedId = null;
-            setStatus({ text: "Rostro detectado — verificando…", tone: "info" });
-            await sleep(350);
-            continue;
-          }
-
-          if (match.socio.id === lastMatchedId) {
-            consecutiveMatches++;
-          } else {
-            consecutiveMatches = 1;
-            lastMatchedId = match.socio.id;
-          }
-
-          if (consecutiveMatches < FRAMES_CONFIRMACION) {
-            setStatus({
-              text: `Identificando (${Math.round(match.similarity * 100)}%)…`,
-              tone: "info",
-              loading: true,
-            });
-            await sleep(150);
-            continue;
-          }
-
-          // Confirmado
-          consecutiveMatches = 0;
-          lastMatchedId = null;
-          setStatus({ text: `Identificado: ${match.socio.nombreCompleto}`, tone: "success", loading: true });
-          const res = await onMatchRef.current(match.socio.dni);
-
-          const end = Date.now() + COOLDOWN_MS;
-          while (!cancelled && Date.now() < end) {
-            const s = Math.ceil((end - Date.now()) / 1000);
-            setStatus(
-              res?.ok
-                ? { text: `Ingreso registrado. Siguiente en ${s} s`, tone: "success" }
-                : { text: `Acceso no registrado. Siguiente en ${s} s`, tone: "warning" },
-            );
-            await sleep(1000);
-          }
-
-          setFaceDetected(false);
-          setStatus(STATUS_IDLE);
-        }
-      } catch (e) {
-        if (!cancelled) {
-          setStatus({
-            text: e instanceof Error ? e.message : "Error en el reconocimiento facial.",
-            tone: "danger",
-          });
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      stream?.getTracks().forEach((t) => t.stop());
-      if (video) video.srcObject = null;
-    };
-  }, [attempt]);
+  const {
+    status,
+    rostroVisible: faceDetected,
+    rostros: rostrosCount,
+    reintentar,
+  } = useEscanerFacial(videoRef, onMatch, TEXTOS_ESCANER);
 
   const toneCls = {
     info: "bg-black/60 text-white",
@@ -766,7 +580,7 @@ function KioscoFacialScanner({ onMatch }: { onMatch: (dni: string) => Promise<Re
       <div className="flex items-center justify-center gap-3 text-xs text-muted-foreground">
         {rostrosCount !== null && <span>{rostrosCount} socios con rostro registrado</span>}
         {status.tone === "danger" && (
-          <Button variant="outline" size="sm" onClick={() => setAttempt((a) => a + 1)}>
+          <Button variant="outline" size="sm" onClick={reintentar}>
             <RotateCcw className="size-3.5" /> Reintentar
           </Button>
         )}

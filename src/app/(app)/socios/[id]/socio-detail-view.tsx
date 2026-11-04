@@ -36,6 +36,7 @@ import { formatMoney, initials, whatsappLink } from "@/lib/utils";
 import { SocioFormDialog } from "../socio-form-dialog";
 import { ConfirmDialog } from "../confirm-dialog";
 import { FaceEnrollDialog } from "./face-enroll-dialog";
+import { MAX_MUESTRAS_ROSTRO } from "@/lib/rostro";
 
 type SocioDetalle = {
   id: number;
@@ -371,9 +372,13 @@ export function SocioDetailView({
             <CardContent className="grid gap-3">
               <div className="flex items-center justify-between rounded-lg border bg-muted/30 px-3 py-2.5 text-sm">
                 <span className="text-muted-foreground">Estado</span>
-                {muestrasRostro > 0 ? (
+                {muestrasRostro >= MAX_MUESTRAS_ROSTRO ? (
                   <Badge tone="success" dot>
-                    {muestrasRostro} {muestrasRostro === 1 ? "muestra" : "muestras"}
+                    {muestrasRostro} muestras
+                  </Badge>
+                ) : muestrasRostro > 0 ? (
+                  <Badge tone="warning" dot>
+                    {muestrasRostro} {muestrasRostro === 1 ? "muestra" : "muestras"} · incompleto
                   </Badge>
                 ) : (
                   <Badge tone="muted" dot>
@@ -381,9 +386,17 @@ export function SocioDetailView({
                   </Badge>
                 )}
               </div>
+              {muestrasRostro > 0 && muestrasRostro < MAX_MUESTRAS_ROSTRO && (
+                <p className="text-xs text-muted-foreground">
+                  Registro anterior o incompleto. Vuelva a registrarlo con las {MAX_MUESTRAS_ROSTRO} posiciones guiadas para que
+                  se reconozca más rápido.
+                </p>
+              )}
               {can("socios:editar") && (
                 <div className="flex gap-2">
-                  <Button className="flex-1" variant={muestrasRostro ? "outline" : "default"} onClick={() => setFaceOpen(true)}>
+                  <Button
+                    className="flex-1"
+                    variant={muestrasRostro && muestrasRostro >= MAX_MUESTRAS_ROSTRO ? "outline" : "default"} onClick={() => setFaceOpen(true)}>
                     <ScanFace /> {muestrasRostro ? "Volver a registrar" : "Registrar rostro"}
                   </Button>
                   {muestrasRostro > 0 && (
