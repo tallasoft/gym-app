@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma, type Tx } from "@/lib/prisma";
 import { fail } from "@/lib/action";
-import { addDays, daysBetween, nowLocal, today, formatDate } from "@/lib/dates";
+import { addDays, daysBetween, nowLocal, today, formatDate, parseISODate } from "@/lib/dates";
 import { num } from "@/lib/serialize";
 import { PRODUCTO_MEMBRESIA, type MetodoPagoT, type TipoComprobanteT } from "@/lib/constants";
 import { mailConfirmacionPlan } from "@/lib/integrations/email";
@@ -148,9 +148,21 @@ export async function crearSuscripcion(input: NuevaSuscripcion) {
       if (ultima && ultima.fechaFin >= today()) {
         inicio = addDays(ultima.fechaFin, 1);
       } else {
-        inicio = input.fechaInicio ? new Date(`${input.fechaInicio}T00:00:00Z`) : today();
+        inicio = input.fechaInicio ? (parseISODate(input.fechaInicio) ?? today()) : today();
+      }
+      const hoy = today();
+      if (ultima && ultima.fechaFin >= hoy) {
+        const minInicio = addDays(ultima.fechaFin, 1);
+        if (inicio < minInicio) {
+          fail(`El socio ya tiene un plan vigente hasta el ${formatDate(ultima.fechaFin)}. El nuevo plan no puede iniciar antes del ${formatDate(minInicio)}.`);
+        }
+      } else if (inicio < hoy) {
+        fail(`La fecha de inicio no puede ser anterior a la fecha de hoy (${formatDate(hoy)}).`);
       }
       const fin = addDays(inicio, m.duracionDias);
+      if (fin <= hoy) {
+        fail("La fecha de vencimiento calculada no puede ser anterior o igual a hoy.");
+      }
 
       const fraccionado = !input.pagoTotal && m.precioCuota != null && (m.frecuenciaCobroDias ?? 0) > 0;
       const cobrar = input.cobrarAhora !== false;
@@ -245,7 +257,9 @@ export async function congelar(input: { suscripcionId: number; fechaInicio?: str
     if (sus.estaCongelada) fail("La suscripción ya se encuentra congelada.");
     if (sus.fechaFin < today()) fail("No se puede congelar una suscripción vencida.");
 
-    const inicio = input.fechaInicio ? new Date(`${input.fechaInicio}T00:00:00Z`) : today();
+    const inicio = input.fechaInicio ? (parseISODate(input.fechaInicio) ?? today()) : today();
+    if (inicio < today()) fail("La fecha de inicio del congelamiento no puede ser anterior a hoy.");
+    if (inicio >= sus.fechaFin) fail("No se puede congelar a partir de una fecha posterior o igual al vencimiento de la suscripción.");
     await tx.suscripcion.update({
       where: { id: sus.id },
       data: { estaCongelada: true, fechaCongelacion: inicio, motivoCongelacion: input.motivo.trim() },

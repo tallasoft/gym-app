@@ -8,7 +8,7 @@ import { Field } from "@/components/ui/label";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ImageUpload } from "@/components/app/image-upload";
 import { useAction } from "@/components/app/use-action";
-import { toISODate } from "@/lib/dates";
+import { toISODate, today } from "@/lib/dates";
 import type { CategoriaRow, ProductoRow } from "./types";
 
 type Form = {
@@ -166,7 +166,7 @@ function ProductoForm({ producto, categorias, onOpenChange }: Props) {
             />
           </Field>
           <Field label="Fecha de vencimiento" hint="Opcional">
-            <Input type="date" value={form.fechaVencimiento} onChange={(e) => set("fechaVencimiento", e.target.value)} />
+            <Input type="date" min={toISODate(today())} value={form.fechaVencimiento} onChange={(e) => set("fechaVencimiento", e.target.value)} />
           </Field>
           <Field label="Descripción" className="sm:col-span-2">
             <Textarea

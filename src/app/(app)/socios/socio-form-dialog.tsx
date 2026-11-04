@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { toISODate } from "@/lib/dates";
+import { toISODate, today } from "@/lib/dates";
 
 export type SocioFormValue = {
   id: number;
@@ -233,6 +233,7 @@ export function SocioFormDialog({
                   <Input
                     id="fnac"
                     type="date"
+                    max={toISODate(today())}
                     value={form.fechaNacimiento}
                     onChange={(e) => set("fechaNacimiento", e.target.value)}
                   />

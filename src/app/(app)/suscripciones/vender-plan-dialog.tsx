@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, CalendarPlus } from "lucide-react";
-import { venderPlan } from "@/actions/suscripciones";
+import { AlertTriangle, CalendarPlus, Info } from "lucide-react";
+import { obtenerVigenciaSocio, venderPlan, type VigenciaSocio } from "@/actions/suscripciones";
 import { SocioPicker, type SocioOption } from "@/components/app/socio-picker";
 import { ComprobanteFields, COMPROBANTE_INICIAL, comprobanteValido, type ComprobanteValue } from "@/components/app/comprobante-fields";
 import { Segmented } from "@/components/app/data-table";
@@ -51,6 +51,8 @@ export function VenderPlanDialog({
   const [comprobante, setComprobante] = React.useState<ComprobanteValue>(COMPROBANTE_INICIAL);
   const { pending, exec } = useAction();
 
+  const [vigencia, setVigencia] = React.useState<VigenciaSocio | null>(null);
+
   React.useEffect(() => {
     if (!open) return;
     const plan = initialPlanId && planes.some((p) => p.id === initialPlanId) ? String(initialPlanId) : "";
@@ -63,16 +65,56 @@ export function VenderPlanDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialSocio?.id, initialPlanId]);
 
+  React.useEffect(() => {
+    if (!open || !socio?.id) {
+      setVigencia(null);
+      setFechaInicio(toISODate(today()));
+      return;
+    }
+    let active = true;
+    obtenerVigenciaSocio(socio.id)
+      .then((v) => {
+        if (active) {
+          setVigencia(v);
+          setFechaInicio(v.siguienteInicio);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [open, socio?.id]);
+
   const plan = planes.find((p) => String(p.id) === planId) ?? null;
   const fraccionable = !!plan && esFraccionable(plan);
   const fraccionado = fraccionable && modo === "fraccionado";
   const monto = plan ? (fraccionado ? plan.precioCuota! : plan.precio) : 0;
   const numCuotas = plan && fraccionable ? Math.max(1, Math.round(plan.duracionDias / plan.frecuenciaCobroDias!)) : 1;
-  const inicio = parseISODate(fechaInicio) ?? today();
-  const fin = plan ? addDays(inicio, plan.duracionDias) : null;
-  const proximoCobro = plan && fraccionado ? addDays(inicio, plan.frecuenciaCobroDias!) : null;
+  const hoy = today();
+  const hoyStr = toISODate(hoy);
+  const minFecha = vigencia?.tienePlanVigente ? vigencia.siguienteInicio : hoyStr;
+  const maxFecha = toISODate(addDays(hoy, 365));
 
-  const valido = !!socio && !!plan && !!fechaInicio && comprobanteValido(comprobante, monto) && cajaAbierta;
+  const fechaDate = parseISODate(fechaInicio);
+  let fechaError: string | null = null;
+  if (!fechaInicio || !fechaDate) {
+    fechaError = "Ingresa una fecha válida";
+  } else if (fechaInicio < minFecha) {
+    if (vigencia?.tienePlanVigente) {
+      fechaError = `Plan activo hasta ${vigencia.fechaFinLabel}. Inicio mínimo: ${formatDate(parseISODate(minFecha))}`;
+    } else {
+      fechaError = `No puede ser anterior a hoy (${formatDate(hoy)})`;
+    }
+  } else if (fechaInicio > maxFecha) {
+    fechaError = "No puede superar 1 año en el futuro";
+  }
+
+  const fechaValida = !fechaError && !!fechaDate;
+  const inicio = fechaValida ? fechaDate : null;
+  const fin = plan && inicio ? addDays(inicio, plan.duracionDias) : null;
+  const proximoCobro = plan && fraccionado && inicio ? addDays(inicio, plan.frecuenciaCobroDias!) : null;
+
+  const valido = !!socio && !!plan && fechaValida && comprobanteValido(comprobante, monto) && cajaAbierta;
 
   function cambiarSocio(s: SocioOption | null) {
     setSocio(s);
@@ -147,13 +189,32 @@ export function VenderPlanDialog({
                     ))}
                   </NativeSelect>
                 </Field>
-                <Field label="Fecha de inicio" required>
-                  <Input type="date" value={fechaInicio} onChange={(e) => setFechaInicio(e.target.value)} />
+                <Field label="Fecha de inicio" required error={fechaError ?? undefined}>
+                  <Input
+                    type="date"
+                    min={minFecha}
+                    max={maxFecha}
+                    value={fechaInicio}
+                    aria-invalid={!!fechaError}
+                    onChange={(e) => setFechaInicio(e.target.value)}
+                  />
                 </Field>
               </div>
-              <p className="-mt-2 text-xs text-muted-foreground">
-                Si el socio tiene un plan vigente, el nuevo iniciará automáticamente al día siguiente de su vencimiento.
-              </p>
+              {vigencia?.tienePlanVigente ? (
+                <div className="flex items-start gap-2 rounded-lg border border-info/40 bg-info/10 px-3 py-2 text-xs text-info">
+                  <Info className="mt-0.5 size-3.5 shrink-0" />
+                  <span>
+                    El socio tiene el plan <strong>{vigencia.planNombre}</strong> vigente hasta el {vigencia.fechaFinLabel}. El nuevo plan iniciará automáticamente el <strong>{formatDate(parseISODate(vigencia.siguienteInicio))}</strong>.
+                  </span>
+                </div>
+              ) : (
+                <p className="-mt-2 text-xs text-muted-foreground">
+                  La fecha de inicio no puede ser anterior a hoy ({formatDate(hoy)}).
+                </p>
+  
+              )}
+
+
 
               {plan && fraccionable && (
                 <Field label="Modalidad de pago">
@@ -193,7 +254,7 @@ export function VenderPlanDialog({
               <Row label="Socio" value={socio?.nombreCompleto ?? "—"} />
               <Row label="Plan" value={plan?.nombre ?? "—"} />
               <Row label="Duración" value={plan ? duracionLabel(plan.duracionDias) : "—"} />
-              <Row label="Inicio" value={plan ? formatDate(inicio) : "—"} />
+              <Row label="Inicio" value={inicio ? formatDate(inicio) : (fechaError ? <span className="text-xs font-normal text-destructive">{fechaError}</span> : "—")} />
               <Row label="Vencimiento" value={fin ? formatDate(fin) : "—"} />
               {fraccionado && plan && (
                 <>

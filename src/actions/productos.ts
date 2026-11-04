@@ -5,7 +5,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser, AuthError } from "@/lib/auth";
 import { fail, run } from "@/lib/action";
-import { nowLocal, parseISODate } from "@/lib/dates";
+import { nowLocal, parseISODate, today } from "@/lib/dates";
 import { round2 } from "@/lib/utils";
 import { PRODUCTO_MEMBRESIA } from "@/lib/constants";
 import { moverStock } from "@/server/inventario";
@@ -52,6 +52,11 @@ async function validarProducto(d: z.output<typeof productoSchema>, excludeId?: n
     const cat = await prisma.categoriaProducto.findUnique({ where: { id: d.categoriaId } });
     if (!cat) fail("La categoría seleccionada no existe.");
     if (!cat.activo) fail("La categoría seleccionada no está activa.");
+  }
+  if (d.fechaVencimiento) {
+    const fv = parseISODate(d.fechaVencimiento);
+    if (!fv) fail("Fecha de vencimiento inválida.");
+    if (fv < today()) fail("La fecha de vencimiento no puede ser anterior a la fecha de hoy.");
   }
 }
 

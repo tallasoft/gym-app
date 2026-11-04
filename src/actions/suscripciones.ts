@@ -8,6 +8,7 @@ import { fail, run } from "@/lib/action";
 import { num } from "@/lib/serialize";
 import { validarComprobante } from "@/lib/sunat";
 import { METODOS_PAGO, TIPOS_COMPROBANTE, type TipoComprobanteT } from "@/lib/constants";
+import { addDays, formatDate, parseISODate, toISODate, today } from "@/lib/dates";
 import {
   cobrarCuota as cobrarCuotaService,
   congelar,
@@ -45,12 +46,66 @@ function clienteComprobante(
   return { documento: documento ?? socio.dni, nombre: nombre ?? socio.nombreCompleto };
 }
 
+export type VigenciaSocio = {
+  tienePlanVigente: boolean;
+  planNombre: string | null;
+  fechaFin: string | null;
+  fechaFinLabel: string | null;
+  siguienteInicio: string;
+};
+
+export async function obtenerVigenciaSocio(socioId: number): Promise<VigenciaSocio> {
+  await requireUser("socios:ver");
+  const hoy = today();
+  const ultima = await prisma.suscripcion.findFirst({
+    where: { socioId, activo: true, fechaFin: { gte: hoy } },
+    orderBy: { fechaFin: "desc" },
+    include: { membresia: { select: { nombre: true } } },
+  });
+  if (ultima) {
+    const siguienteDia = addDays(ultima.fechaFin, 1);
+    return {
+      tienePlanVigente: true,
+      planNombre: ultima.membresia.nombre,
+      fechaFin: toISODate(ultima.fechaFin),
+      fechaFinLabel: formatDate(ultima.fechaFin),
+      siguienteInicio: toISODate(siguienteDia),
+    };
+  }
+  return {
+    tienePlanVigente: false,
+    planNombre: null,
+    fechaFin: null,
+    fechaFinLabel: null,
+    siguienteInicio: toISODate(hoy),
+  };
+}
+
 // ───────────────────────────── Venta de plan ─────────────────────────────
 
 const venderSchema = z.object({
   socioId: id,
   membresiaId: id,
-  fechaInicio: txt.pipe(z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha de inicio inválida").nullable()),
+  fechaInicio: txt
+    .pipe(z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha de inicio inválida").nullable())
+    .refine(
+      (val) => {
+        if (!val) return true;
+        const d = parseISODate(val);
+        if (!d || isNaN(d.getTime())) return false;
+        return d >= today();
+      },
+      { message: "La fecha de inicio no puede ser anterior a la fecha de hoy." },
+    )
+    .refine(
+      (val) => {
+        if (!val) return true;
+        const d = parseISODate(val);
+        if (!d) return false;
+        return d <= addDays(today(), 365);
+      },
+      { message: "La fecha de inicio no puede ser mayor a 1 año en el futuro." },
+    ),
   pagoTotal: z.boolean(),
   metodoPago: z.enum(METODOS_PAGO, { message: "Selecciona el método de pago" }),
   tipoComprobante: z.enum(TIPOS_COMPROBANTE, { message: "Selecciona el tipo de comprobante" }),

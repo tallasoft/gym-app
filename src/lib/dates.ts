@@ -51,7 +51,14 @@ export function parseISODate(s: string | null | undefined): Date | null {
   if (!s) return null;
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
   if (!m) return null;
-  return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  const year = +m[1];
+  const month = +m[2] - 1;
+  const day = +m[3];
+  const d = new Date(Date.UTC(year, month, day));
+  if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month || d.getUTCDate() !== day) {
+    return null;
+  }
+  return d;
 }
 
 /** Date → "YYYY-MM-DD" usando sus campos UTC. */
