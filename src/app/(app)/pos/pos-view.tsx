@@ -402,10 +402,10 @@ function ProductCard({ p, enCarrito, onAdd }: { p: PosProducto; enCarrito: numbe
         enCarrito > 0 && "border-primary ring-1 ring-primary/30",
       )}
     >
-      <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-muted/50">
+      <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-white p-2 dark:bg-muted/20">
         {p.imagenUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={p.imagenUrl} alt={p.nombre} className="size-full object-cover transition group-hover:scale-[1.03]" loading="lazy" />
+          <img src={p.imagenUrl} alt={p.nombre} className="size-full object-contain transition group-hover:scale-[1.03]" loading="lazy" />
         ) : (
           <Package className="size-8 text-muted-foreground/60" />
         )}

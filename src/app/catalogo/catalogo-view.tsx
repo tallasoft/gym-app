@@ -512,14 +512,14 @@ function ProductosSection({
                 key={p.id}
                 className="group flex flex-col overflow-hidden rounded-2xl border bg-card shadow-xs transition hover:-translate-y-0.5 hover:shadow-lg"
               >
-                <div className="relative aspect-square overflow-hidden bg-muted">
+                <div className="relative flex aspect-square items-center justify-center overflow-hidden bg-white p-3 sm:p-4 dark:bg-muted/20">
                   {p.imagenUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={p.imagenUrl}
                       alt={p.nombre}
                       loading="lazy"
-                      className="size-full object-cover transition duration-500 group-hover:scale-105"
+                      className="size-full object-contain transition duration-300 group-hover:scale-105"
                     />
                   ) : (
                     <div className="flex size-full items-center justify-center text-muted-foreground">
@@ -527,12 +527,12 @@ function ProductosSection({
                     </div>
                   )}
                   {p.categoria && (
-                    <span className="absolute top-2.5 left-2.5 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-white uppercase backdrop-blur">
+                    <span className="absolute top-2.5 left-2.5 z-10 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-white uppercase backdrop-blur">
                       {p.categoria}
                     </span>
                   )}
                   {p.stock <= 5 && (
-                    <span className="absolute top-2.5 right-2.5 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-semibold text-black">
+                    <span className="absolute top-2.5 right-2.5 z-10 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-semibold text-black">
                       ¡Últimas unidades!
                     </span>
                   )}
@@ -693,10 +693,10 @@ function CartSheet({
             <ul className="flex-1 divide-y overflow-y-auto px-5">
               {items.map((i) => (
                 <li key={i.productoId} className="flex gap-3 py-4">
-                  <div className="size-16 shrink-0 overflow-hidden rounded-lg border bg-muted">
+                  <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-white p-1 dark:bg-muted/20">
                     {i.imagenUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={i.imagenUrl} alt={i.nombre} className="size-full object-cover" />
+                      <img src={i.imagenUrl} alt={i.nombre} className="size-full object-contain" />
                     ) : (
                       <div className="flex size-full items-center justify-center">
                         <Package className="size-5 text-muted-foreground" />

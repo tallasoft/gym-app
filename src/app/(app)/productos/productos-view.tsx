@@ -101,10 +101,10 @@ export function ProductosView({
       sort: (p) => p.nombre.toLowerCase(),
       cell: (p) => (
         <div className="flex items-center gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted/40">
+          <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-white p-0.5 dark:bg-muted/20">
             {p.imagenUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={p.imagenUrl} alt="" className="size-full object-cover" loading="lazy" />
+              <img src={p.imagenUrl} alt="" className="size-full object-contain" loading="lazy" />
             ) : (
               <Package className="size-4 text-muted-foreground" />
             )}
