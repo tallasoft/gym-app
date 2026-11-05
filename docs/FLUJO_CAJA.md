@@ -145,6 +145,18 @@ El sistema cuenta con un portal público para clientes (`/catalogo` o `/catalogo
    * **Asociación financiera:** El cobro se asocia automáticamente a la sesión de caja activa bajo el método `YAPE_PLIN` o `TRANSFERENCIA`.
    * **Resultado:** La venta online queda rendida y auditada en el turno del operador que la aprobó, sumando a los ingresos digitales sin desfasar el conteo de efectivo físico.
 
+4. **Rechazo de Pedido (`rechazarSolicitud`):**
+   * El recepcionista puede rechazar un pedido pendiente indicando **obligatoriamente un motivo de rechazo**.
+   * Pasa el estado a **`RECHAZADA`** y libera inmediatamente el stock reservado al inventario general dentro de una transacción atómica (`prisma.$transaction`).
+   * **No requiere caja abierta** porque no involucra ingreso ni egreso de dinero.
+   * Notifica automáticamente al cliente vía correo con el motivo del rechazo.
+
+5. **Expiración Automática por TTL (24 Horas):**
+   * Previene el secuestro indefinido de stock por pedidos no pagados.
+   * El sistema busca solicitudes en estado `PENDIENTE` con más de 24 horas de antigüedad.
+   * Las transiciona a estado **`EXPIRADA`** y libera el stock reservado de forma 100% atómica.
+   * Se ejecuta mediante validación *lazy* al ingresar a `/solicitudes` y `/catalogo`, así como mediante la tarea programada en `/api/cron/solicitudes`.
+
 ---
 
 ### Fase 4: Cierre de Caja con "Arqueo Ciego" (Blind Close)

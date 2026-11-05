@@ -880,6 +880,7 @@ enum EstadoSolicitud {
   APROBADA
   RECHAZADA
   ENTREGADO
+  EXPIRADA
 
   @@schema("web")
 }

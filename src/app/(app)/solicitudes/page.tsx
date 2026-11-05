@@ -3,6 +3,7 @@ import { requirePage } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { plain } from "@/lib/serialize";
 import { getSesionActiva } from "@/server/caja";
+import { expirarSolicitudesPendientes } from "@/server/solicitudes";
 import { SolicitudesView, type ConteoEstados } from "./solicitudes-view";
 
 export const metadata: Metadata = { title: "Solicitudes online" };
@@ -11,7 +12,7 @@ export const metadata: Metadata = { title: "Solicitudes online" };
 const LIMITE_HISTORICO = 500;
 
 function conteo(rows: { estado: string; _count: { _all: number } }[]): ConteoEstados {
-  const c: ConteoEstados = { PENDIENTE: 0, APROBADA: 0, RECHAZADA: 0, ENTREGADO: 0, TODAS: 0 };
+  const c: ConteoEstados = { PENDIENTE: 0, APROBADA: 0, RECHAZADA: 0, ENTREGADO: 0, EXPIRADA: 0, TODAS: 0 };
   for (const r of rows) {
     if (r.estado in c) c[r.estado as keyof ConteoEstados] = r._count._all;
     c.TODAS += r._count._all;
@@ -22,6 +23,9 @@ function conteo(rows: { estado: string; _count: { _all: number } }[]): ConteoEst
 export default async function SolicitudesPage({ searchParams }: PageProps<"/solicitudes">) {
   const user = await requirePage("solicitudes:ver");
   const { tab } = await searchParams;
+
+  // Validación lazy: expira pedidos online pendientes > 24 horas y libera su stock reservado de forma atómica
+  await expirarSolicitudesPendientes();
 
   const membresiaSelect = {
     id: true,

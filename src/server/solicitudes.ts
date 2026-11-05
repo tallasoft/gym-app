@@ -212,7 +212,11 @@ export async function aprobarSolicitudProducto(id: number, username: string) {
   return result;
 }
 
-async function liberarStock(id: number, estado: "RECHAZADA") {
+/**
+ * Libera de forma atómica el stock reservado de los productos y actualiza el estado de la solicitud.
+ * No requiere sesión de caja abierta porque no genera ingresos monetarios.
+ */
+async function liberarStock(id: number, estado: "RECHAZADA" | "EXPIRADA", motivoInventario?: string) {
   return prisma.$transaction(async (tx) => {
     const sol = await tx.solicitudProducto.findUnique({ where: { id }, include: { items: true } });
     if (!sol) fail("Solicitud no encontrada.");
@@ -222,7 +226,11 @@ async function liberarStock(id: number, estado: "RECHAZADA") {
         productoId: i.productoId,
         tipo: "ENTRADA",
         cantidad: i.cantidad,
-        motivo: "Liberación de reserva (pedido rechazado)",
+        motivo:
+          motivoInventario ||
+          (estado === "EXPIRADA"
+            ? "Liberación de reserva (pedido expirado > 24h)"
+            : "Liberación de reserva (pedido rechazado)"),
         referencia: `SOL-${sol.id}`,
       });
     }
@@ -230,16 +238,26 @@ async function liberarStock(id: number, estado: "RECHAZADA") {
   });
 }
 
-export async function rechazarSolicitudProducto(id: number, motivo?: string) {
-  const result = await liberarStock(id, "RECHAZADA");
+/**
+ * Rechaza un pedido online en estado PENDIENTE exigiendo obligatoriamente un motivo de rechazo.
+ * Libera de inmediato el stock reservado devolviéndolo al inventario general.
+ * No requiere sesión de caja abierta.
+ */
+export async function rechazarSolicitudProducto(id: number, motivoRechazo: string) {
+  if (!motivoRechazo?.trim()) {
+    fail("Debe indicar obligatoriamente el motivo del rechazo del pedido.");
+  }
+  const result = await liberarStock(id, "RECHAZADA", `Rechazo de pedido: ${motivoRechazo.trim()}`);
   await mailSolicitudProductoRechazada({
     id: result.id,
     nombreCompleto: result.nombreCompleto,
     email: result.email,
-    motivo,
+    motivo: motivoRechazo.trim(),
   });
   return result;
 }
+
+export const rechazarSolicitud = rechazarSolicitudProducto;
 
 export async function entregarSolicitudProducto(id: number) {
   const sol = await prisma.solicitudProducto.findUnique({ where: { id } });
@@ -248,9 +266,12 @@ export async function entregarSolicitudProducto(id: number) {
   return prisma.solicitudProducto.update({ where: { id }, data: { estado: "ENTREGADO" } });
 }
 
-/** Rechaza pedidos pendientes con más de 24 h y libera su stock (cron horario). */
-export async function expirarSolicitudesProducto() {
-  const limite = addDays(nowLocal(), -1);
+/**
+ * Expiración automática (TTL): busca solicitudes en estado PENDIENTE con más de 24 horas de antigüedad,
+ * las pasa a estado EXPIRADA y libera el stock reservado de forma atómica mediante prisma.$transaction.
+ */
+export async function expirarSolicitudesPendientes() {
+  const limite = addDays(nowLocal(), -1); // 24 horas atrás
   const viejas = await prisma.solicitudProducto.findMany({
     where: { estado: "PENDIENTE", fechaSolicitud: { lt: limite } },
     select: { id: true },
@@ -258,16 +279,26 @@ export async function expirarSolicitudesProducto() {
   let n = 0;
   for (const s of viejas) {
     try {
-      const result = await liberarStock(s.id, "RECHAZADA");
+      const result = await liberarStock(s.id, "EXPIRADA");
       await mailSolicitudProductoRechazada({
         id: result.id,
         nombreCompleto: result.nombreCompleto,
         email: result.email,
+        motivo: "El pedido expiró automáticamente al superar el plazo máximo de 24 horas sin confirmación de pago.",
       });
       n++;
     } catch (e) {
       console.error("No se pudo expirar SOL-" + s.id, e);
     }
   }
+
+  // Expirar también solicitudes de membresía con más de 24h pendientes
+  await prisma.solicitudMembresia.updateMany({
+    where: { estado: "PENDIENTE", fechaSolicitud: { lt: limite } },
+    data: { estado: "EXPIRADA" },
+  });
+
   return n;
 }
+
+export const expirarSolicitudesProducto = expirarSolicitudesPendientes;

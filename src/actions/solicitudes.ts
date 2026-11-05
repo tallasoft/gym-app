@@ -49,13 +49,21 @@ export async function aprobarProducto(id: number) {
   });
 }
 
-export async function rechazarProducto(id: number, motivo?: string) {
+const motivoRechazoSchema = z.string().trim().min(3, "El motivo del rechazo es obligatorio (mínimo 3 caracteres).").max(500);
+
+export async function rechazarProducto(id: number, motivo: string) {
   return run(async () => {
     await requireUser("solicitudes:aprobar");
-    await rechazarSolicitudProducto(idSchema.parse(id), motivoSchema.parse(motivo));
+    const parsedId = idSchema.parse(id);
+    const parsedMotivo = motivoRechazoSchema.parse(motivo);
+    await rechazarSolicitudProducto(parsedId, parsedMotivo);
     revalidar();
     revalidatePath("/productos");
   });
+}
+
+export async function rechazarSolicitud(input: { id: number; motivoRechazo: string }) {
+  return rechazarProducto(input.id, input.motivoRechazo);
 }
 
 export async function entregarProducto(id: number) {

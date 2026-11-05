@@ -42,7 +42,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger, Tooltip } from "@/components/
 import { formatDateTime } from "@/lib/dates";
 import { cn, formatMoney, whatsappLink } from "@/lib/utils";
 
-type EstadoSolicitud = "PENDIENTE" | "APROBADA" | "RECHAZADA" | "ENTREGADO";
+type EstadoSolicitud = "PENDIENTE" | "APROBADA" | "RECHAZADA" | "ENTREGADO" | "EXPIRADA";
 type FiltroEstado = EstadoSolicitud | "TODAS";
 export type ConteoEstados = Record<FiltroEstado, number>;
 
@@ -74,11 +74,12 @@ type Pendiente =
   | { accion: Accion; tipo: "membresia"; row: SolicitudMembresiaRow }
   | { accion: Accion; tipo: "producto"; row: SolicitudProductoRow };
 
-const ESTADO_UI: Record<EstadoSolicitud, { label: string; tone: "warning" | "success" | "danger" | "info" }> = {
+const ESTADO_UI: Record<EstadoSolicitud, { label: string; tone: "warning" | "success" | "danger" | "info" | "muted" }> = {
   PENDIENTE: { label: "Pendiente", tone: "warning" },
   APROBADA: { label: "Aprobada", tone: "success" },
   RECHAZADA: { label: "Rechazada", tone: "danger" },
   ENTREGADO: { label: "Entregado", tone: "info" },
+  EXPIRADA: { label: "Expirada (>24h)", tone: "muted" },
 };
 
 const REFRESH_MS = 15_000;
@@ -317,6 +318,7 @@ export function SolicitudesView({
       { value: "APROBADA" as const, label: "Aprobadas", count: c.APROBADA },
       { value: "RECHAZADA" as const, label: "Rechazadas", count: c.RECHAZADA },
       ...(conEntregado ? [{ value: "ENTREGADO" as const, label: "Entregadas", count: c.ENTREGADO }] : []),
+      ...(c.EXPIRADA > 0 ? [{ value: "EXPIRADA" as const, label: "Expiradas", count: c.EXPIRADA }] : []),
       { value: "TODAS" as const, label: "Todas", count: c.TODAS },
     ] satisfies { value: FiltroEstado; label: string; count: number }[];
 
