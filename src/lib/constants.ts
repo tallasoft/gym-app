@@ -33,5 +33,9 @@ export const DURACIONES_PRESET = [
   { label: "Anual", dias: 365 },
 ];
 
+/** Umbrales máximos para registrar egresos menores sin requerir PIN de administrador. */
+export const UMBRAL_EGRESO_SIN_PIN = 30.0;
+export const UMBRAL_ACUMULADO_EGRESOS_SIN_PIN = 100.0;
+
 // Los datos del gimnasio (nombre, RUC, dirección) ya no son globales: viven en la tabla
 // `empresas`. En el cliente usa useEmpresa() (app) o useEmpresaPublica() (catálogo).

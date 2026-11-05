@@ -94,9 +94,13 @@ flowchart TD
 * **Seguridad:** Requiere obligatoriamente el **PIN de Administrador**.
 * Suma directamente al efectivo físico esperado en el cajón sin requerir una venta.
 
-#### D. Egresos de Caja (Gastos Menores)
+#### D. Egresos de Caja (Gastos Menores y Control de Topes)
 * Registra compras cotidianas de bajo valor necesarias para la operación (artículos de aseo, agua, reparaciones urgentes).
 * Requiere una descripción clara y el monto en efectivo.
+* **Control Antifraude de Topes:**
+  * Si el monto individual supera **S/ 30.00** (`UMBRAL_EGRESO_SIN_PIN`), el sistema exige obligatoriamente autorización con **PIN de Administrador**.
+  * Si el monto acumulado de egresos del turno supera **S/ 100.00** (`UMBRAL_ACUMULADO_EGRESOS_SIN_PIN`), cualquier egreso posterior exige obligatoriamente **PIN de Administrador**.
+  * El usuario del administrador que autorizó queda registrado de forma auditable en `autorizadoPor`.
 * Se descuenta directamente del saldo de efectivo esperado en caja.
 
 #### E. Retiros de Fondos (Remesas)
@@ -104,11 +108,13 @@ flowchart TD
 * **Seguridad:** Requiere obligatoriamente el **PIN de Administrador**.
 * Si el monto solicitado supera el efectivo real disponible en caja, el sistema rechaza la transacción.
 
-#### F. Extornos y Anulaciones de Venta
-* **Venta del mismo turno:** Se anula el comprobante, se repone el stock y se descuenta el ingreso de la caja actual.
+#### F. Extornos y Anulaciones de Venta (Seguridad Estricta)
+* **Regla General:** Para prevenir cualquier modalidad de fraude en efectivo mediante anulaciones no autorizadas, **CUALQUIER anulación o extorno exige obligatoriamente el PIN de Administrador y un motivo detallado**, sin excepción, incluso si la venta se realizó en el turno actual.
+* **Venta del mismo turno:** Se anula el comprobante, se repone el stock y se descuenta el ingreso de la caja actual. El usuario del administrador que autorizó se guarda en `log_anulaciones.anulado_por`.
 * **Venta de un turno anterior (caja ya cerrada):**
-  * Exige obligatoriamente el **PIN de Administrador**.
+  * Requiere el **PIN de Administrador**.
   * Si la venta involucró efectivo, el sistema genera automáticamente un movimiento de **EGRESO en la caja actual** bajo el concepto de devolución, asegurando que el dinero entregado hoy no genere descuadre en el cajón físico del turno actual.
+  * Queda registrado quién autorizó en `log_anulaciones` y en el egreso generado.
 
 ---
 
@@ -194,13 +200,19 @@ En la pestaña **Historial de cierres** (`/caja`):
 ## 4. Medidas de Seguridad y Control de Fraude
 
 1. **Protección contra fuerza bruta en PIN Admin:**
-   * Si alguien intenta adivinar el PIN administrativo para autorizar retiros o cierres forzados, el sistema cuenta los fallos.
+   * Si alguien intenta adivinar el PIN administrativo para autorizar retiros, egresos mayores o anulaciones, el sistema cuenta los fallos.
    * Al **5° intento fallido**, el sistema bloquea cualquier intento de autorización administrativa durante **2 minutos**.
-2. **Aislamiento Multi-inquilino (Multi-tenant):**
+2. **Autorización Obligatoria en Anulaciones:**
+   * Todo extorno de comprobante (boleta, factura o nota) requiere obligatoriamente PIN de Administrador, cerrando la posibilidad de que un operador anule ventas para quedarse con el efectivo.
+3. **Tope de Egresos Menores sin PIN:**
+   * Límite por operación: S/ 30.00.
+   * Límite acumulado por turno: S/ 100.00.
+   * Superado cualquier límite, el modal y el backend bloquean el registro hasta que un administrador coloque su PIN.
+4. **Aislamiento Multi-inquilino (Multi-tenant):**
    * Todas las consultas y mutaciones de caja filtran estrictamente por `empresaId`. Ninguna sucursal o empresa puede ver o alterar cajas ajenas.
    * Las sesiones y cierres están protegidos por transacciones atómicas en base de datos (`prisma.$transaction`).
-3. **Log inmutable de anulaciones:**
-   * Cada anulación se almacena en la tabla `log_anulaciones` con el usuario que autorizó, motivo, fecha y monto devuelto en efectivo.
+5. **Log inmutable de auditoría:**
+   * Cada anulación se almacena en la tabla `log_anulaciones` con el Administrador que autorizó (`anuladoPor`), motivo, fecha y monto devuelto en efectivo.
 
 ---
 

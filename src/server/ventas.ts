@@ -204,10 +204,15 @@ export async function anularVenta(input: {
   pinAdmin?: string | null;
   username: string;
 }) {
-  if (!input.motivo.trim()) fail("Indique el motivo de la anulación o extorno.");
+  if (!input.motivo?.trim()) fail("Indique el motivo obligatorio de la anulación o extorno.");
+  if (!input.pinAdmin?.trim()) {
+    fail("Se requiere obligatoriamente el PIN de Administrador para anular o extornar cualquier venta.");
+  }
 
   return prisma.$transaction(async (tx) => {
     const sesion = await requireSesionActiva(tx);
+    const autorizadoPor = await validarPinAdmin(input.pinAdmin, tx);
+
     const venta = await tx.venta.findUnique({
       where: { id: input.ventaId },
       include: { detalles: { include: { producto: true } }, pago: true, pagosVenta: true },
@@ -217,16 +222,6 @@ export async function anularVenta(input: {
 
     // ¿Pertenece a una sesión de caja anterior que ya cerró?
     const esDeCajaCerrada = venta.sesionId !== sesion.id;
-    let autorizadoPor = input.username;
-
-    if (esDeCajaCerrada) {
-      if (!input.pinAdmin?.trim()) {
-        fail("Esta venta pertenece a una caja ya cerrada. Se requiere el PIN de Administrador para autorizar el extorno.");
-      }
-      autorizadoPor = await validarPinAdmin(input.pinAdmin, tx);
-    } else if (input.pinAdmin?.trim()) {
-      autorizadoPor = await validarPinAdmin(input.pinAdmin, tx);
-    }
 
     // 1. Reposición de stock físico
     for (const d of venta.detalles) {

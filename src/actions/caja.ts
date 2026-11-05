@@ -123,11 +123,19 @@ const movSchema = z.object({
   monto: z.coerce.number({ message: "Monto inválido" }).positive("El monto debe ser mayor a cero"),
 });
 
-export async function registrarEgreso(input: z.input<typeof movSchema>) {
+const egresoSchema = movSchema.extend({ pin: z.string().trim().optional().nullable() });
+
+export async function registrarEgreso(input: z.input<typeof egresoSchema>) {
   return run(async () => {
     const user = await requireUser("caja:operar");
-    const d = movSchema.parse(input);
-    await registrarMovimiento({ tipo: "EGRESO", descripcion: d.descripcion, monto: round2(d.monto), username: user.username });
+    const d = egresoSchema.parse(input);
+    await registrarMovimiento({
+      tipo: "EGRESO",
+      descripcion: d.descripcion,
+      monto: round2(d.monto),
+      username: user.username,
+      pinAdmin: d.pin,
+    });
     revalidar();
   });
 }

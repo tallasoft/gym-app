@@ -9,7 +9,7 @@ import { Field } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAction } from "@/components/app/use-action";
-import { TURNOS } from "@/lib/constants";
+import { TURNOS, UMBRAL_ACUMULADO_EGRESOS_SIN_PIN, UMBRAL_EGRESO_SIN_PIN } from "@/lib/constants";
 import { formatDateTime, nowLocal } from "@/lib/dates";
 import { cn, formatMoney, round2 } from "@/lib/utils";
 import { ESTADO_SESION_UI, type SesionActual } from "./types";
@@ -110,28 +110,46 @@ export function AbrirCajaCard({
 
 export function MovimientoDialog({
   tipo,
+  totalEgresosActual = 0,
   onOpenChange,
 }: {
   tipo: "EGRESO" | "RETIRO_FONDOS" | "INGRESO_EXTRA" | null;
+  totalEgresosActual?: number;
   onOpenChange: (o: boolean) => void;
 }) {
   return (
     <Dialog open={!!tipo} onOpenChange={onOpenChange}>
-      <DialogContent size="sm">{tipo && <MovimientoForm tipo={tipo} onOpenChange={onOpenChange} />}</DialogContent>
+      <DialogContent size="sm">
+        {tipo && <MovimientoForm tipo={tipo} totalEgresosActual={totalEgresosActual} onOpenChange={onOpenChange} />}
+      </DialogContent>
     </Dialog>
   );
 }
 
-function MovimientoForm({ tipo, onOpenChange }: { tipo: "EGRESO" | "RETIRO_FONDOS" | "INGRESO_EXTRA"; onOpenChange: (o: boolean) => void }) {
+function MovimientoForm({
+  tipo,
+  totalEgresosActual = 0,
+  onOpenChange,
+}: {
+  tipo: "EGRESO" | "RETIRO_FONDOS" | "INGRESO_EXTRA";
+  totalEgresosActual?: number;
+  onOpenChange: (o: boolean) => void;
+}) {
   const [descripcion, setDescripcion] = React.useState("");
   const [monto, setMonto] = React.useState("");
   const [pin, setPin] = React.useState("");
   const { pending, exec } = useAction();
   const retiro = tipo === "RETIRO_FONDOS";
   const ingresoExtra = tipo === "INGRESO_EXTRA";
-  const requierePin = retiro || ingresoExtra;
 
   const n = toNum(monto);
+  const egresoSuperaTope =
+    tipo === "EGRESO" &&
+    Number.isFinite(n) &&
+    n > 0 &&
+    (n > UMBRAL_EGRESO_SIN_PIN || round2(totalEgresosActual + n) > UMBRAL_ACUMULADO_EGRESOS_SIN_PIN);
+
+  const requierePin = retiro || ingresoExtra || egresoSuperaTope;
   const valid = descripcion.trim().length >= 3 && n > 0 && (!requierePin || pin.length >= 4);
 
   function submit(e: React.FormEvent) {
@@ -145,7 +163,7 @@ function MovimientoForm({ tipo, onOpenChange }: { tipo: "EGRESO" | "RETIRO_FONDO
     const opts = { success: msg, onSuccess: () => onOpenChange(false) };
     if (ingresoExtra) exec(() => registrarIngresoExtra({ descripcion, monto: round2(n), pin }), opts);
     else if (retiro) exec(() => retirarFondos({ descripcion, monto: round2(n), pin }), opts);
-    else exec(() => registrarEgreso({ descripcion, monto: round2(n) }), opts);
+    else exec(() => registrarEgreso({ descripcion, monto: round2(n), pin: pin || null }), opts);
   }
 
   return (
@@ -153,7 +171,7 @@ function MovimientoForm({ tipo, onOpenChange }: { tipo: "EGRESO" | "RETIRO_FONDO
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2">
           {ingresoExtra && <Coins className="size-4 text-success" />}
-          {retiro && <ShieldAlert className="size-4 text-destructive" />}
+          {(retiro || egresoSuperaTope) && <ShieldAlert className="size-4 text-destructive" />}
           {ingresoExtra ? "Inyección de sencillo" : retiro ? "Retiro de fondos" : "Registrar egreso"}
         </DialogTitle>
         <DialogDescription>
@@ -189,8 +207,29 @@ function MovimientoForm({ tipo, onOpenChange }: { tipo: "EGRESO" | "RETIRO_FONDO
             className="tabular text-right"
           />
         </Field>
+        {egresoSuperaTope && (
+          <div className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-warning space-y-1">
+            <p className="font-semibold flex items-center gap-1.5 text-foreground">
+              <ShieldAlert className="size-3.5 text-warning shrink-0" /> Autorización de Administrador requerida
+            </p>
+            <p className="text-muted-foreground">
+              {n > UMBRAL_EGRESO_SIN_PIN
+                ? `El monto supera el tope individual de S/ ${UMBRAL_EGRESO_SIN_PIN.toFixed(2)}.`
+                : `El acumulado de egresos del turno superará el tope de S/ ${UMBRAL_ACUMULADO_EGRESOS_SIN_PIN.toFixed(2)} (acumulado actual: S/ ${totalEgresosActual.toFixed(2)}).`}
+              {" "}Un administrador debe validar con su PIN para autorizar este egreso.
+            </p>
+          </div>
+        )}
         {requierePin && (
-          <Field label="PIN de administrador" required hint="Un administrador debe ingresar su PIN para autorizar.">
+          <Field
+            label="PIN de administrador"
+            required
+            hint={
+              egresoSuperaTope
+                ? "Autorización obligatoria por superar el tope de egresos menores."
+                : "Un administrador debe ingresar su PIN para autorizar."
+            }
+          >
             <Input
               type="password"
               inputMode="numeric"
@@ -208,12 +247,18 @@ function MovimientoForm({ tipo, onOpenChange }: { tipo: "EGRESO" | "RETIRO_FONDO
         </Button>
         <Button
           type="submit"
-          variant={retiro ? "destructive" : "default"}
+          variant={retiro || egresoSuperaTope ? "destructive" : "default"}
           className={cn(ingresoExtra && "bg-success text-success-foreground hover:bg-success/90")}
           disabled={!valid}
           loading={pending}
         >
-          {ingresoExtra ? "Autorizar inyección" : retiro ? "Autorizar retiro" : "Registrar egreso"}
+          {ingresoExtra
+            ? "Autorizar inyección"
+            : retiro
+            ? "Autorizar retiro"
+            : egresoSuperaTope
+            ? "Autorizar egreso"
+            : "Registrar egreso"}
         </Button>
       </DialogFooter>
     </form>

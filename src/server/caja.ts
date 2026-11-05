@@ -6,7 +6,7 @@ import { nowLocal } from "@/lib/dates";
 import { round2 } from "@/lib/utils";
 import { num } from "@/lib/serialize";
 import { ROL_ADMIN } from "@/lib/permissions";
-import { PRODUCTO_MEMBRESIA } from "@/lib/constants";
+import { PRODUCTO_MEMBRESIA, UMBRAL_ACUMULADO_EGRESOS_SIN_PIN, UMBRAL_EGRESO_SIN_PIN } from "@/lib/constants";
 import { empresaActual } from "@/lib/tenant";
 
 type Db = Tx | typeof prisma;
@@ -259,16 +259,33 @@ export async function registrarMovimiento(input: {
 
   return prisma.$transaction(async (tx) => {
     const sesion = await requireSesionActiva(tx);
-    const autorizadoPor =
-      input.tipo === "RETIRO_FONDOS" || input.tipo === "INGRESO_EXTRA"
-        ? await validarPinAdmin(input.pinAdmin, tx)
-        : null;
+    const resumen = await construirResumen(sesion.id, tx);
 
     if (input.tipo !== "INGRESO_EXTRA") {
-      const resumen = await construirResumen(sesion.id, tx);
       if (input.monto > resumen.montoEsperadoEfectivo) {
         fail(`No hay suficiente efectivo en caja para este movimiento.`);
       }
+    }
+
+    const egresoSuperaTope =
+      input.tipo === "EGRESO" &&
+      (input.monto > UMBRAL_EGRESO_SIN_PIN ||
+        round2(resumen.totalEgresos + input.monto) > UMBRAL_ACUMULADO_EGRESOS_SIN_PIN);
+
+    let autorizadoPor: string | null = null;
+    if (input.tipo === "RETIRO_FONDOS" || input.tipo === "INGRESO_EXTRA") {
+      autorizadoPor = await validarPinAdmin(input.pinAdmin, tx);
+    } else if (egresoSuperaTope) {
+      if (!input.pinAdmin?.trim()) {
+        const motivo =
+          input.monto > UMBRAL_EGRESO_SIN_PIN
+            ? `El egreso (S/ ${input.monto.toFixed(2)}) supera el tope individual de S/ ${UMBRAL_EGRESO_SIN_PIN.toFixed(2)}.`
+            : `El acumulado de egresos del turno superará el tope de S/ ${UMBRAL_ACUMULADO_EGRESOS_SIN_PIN.toFixed(2)} (acumulado actual: S/ ${resumen.totalEgresos.toFixed(2)}).`;
+        fail(`${motivo} Se requiere PIN de Administrador para autorizar.`);
+      }
+      autorizadoPor = await validarPinAdmin(input.pinAdmin, tx);
+    } else if (input.pinAdmin?.trim()) {
+      autorizadoPor = await validarPinAdmin(input.pinAdmin, tx);
     }
 
     return tx.movimientoCaja.create({

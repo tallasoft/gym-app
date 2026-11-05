@@ -367,7 +367,7 @@ export function VentasView({
             open={!!anulando}
             onOpenChange={(o) => !o && setAnulando(null)}
             title={esCajaCerrada ? "Extorno de venta (Caja anterior)" : "Anular / Extornar venta"}
-            requirePin={esCajaCerrada}
+            requirePin={true}
             description={
               anulando && (
                 <div className="space-y-2 text-xs">
@@ -381,25 +381,17 @@ export function VentasView({
                       <span>Se cancelará la membresía del socio.</span>
                     </p>
                   )}
-                  {esCajaCerrada ? (
-                    <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-2.5 text-destructive flex items-start gap-2">
-                      <Lock className="size-4 shrink-0 mt-0.5" />
-                      <div>
-                        <strong>Caja cerrada:</strong> Esta transacción pertenece a un turno anterior. Requiere autorización con PIN de Administrador y registrará un egreso de devolución en la caja activa actual si hubo efectivo.
-                      </div>
+                  <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-2.5 text-destructive flex items-start gap-2">
+                    <Lock className="size-4 shrink-0 mt-0.5" />
+                    <div>
+                      <strong>Autorización obligatoria:</strong> Para prevenir fraude en efectivo, cualquier anulación requiere obligatoriamente el PIN de Administrador.
+                      {esCajaCerrada && " Al pertenecer a una caja anterior, registrará un egreso de devolución en la caja activa actual si hubo efectivo."}
                     </div>
-                  ) : (
-                    <div className="rounded-xl border border-border/80 bg-muted/40 p-2.5 text-muted-foreground flex items-start gap-2">
-                      <span className="text-success font-bold">✓</span>
-                      <div>
-                        <strong>Turno actual:</strong> Al anularse, se descontará automáticamente del saldo esperado de tu caja abierta.
-                      </div>
-                    </div>
-                  )}
+                  </div>
                 </div>
               )
             }
-            confirmLabel={esCajaCerrada ? "Autorizar extorno" : "Confirmar anulación"}
+            confirmLabel="Autorizar anulación"
             pending={pending}
             onConfirm={confirmarAnulacion}
           />

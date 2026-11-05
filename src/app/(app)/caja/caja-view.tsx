@@ -186,7 +186,11 @@ export function CajaView({
 
       {actual && (
         <>
-          <MovimientoDialog tipo={mov} onOpenChange={(o) => !o && setMov(null)} />
+          <MovimientoDialog
+            tipo={mov}
+            totalEgresosActual={actual.resumen.totalEgresos}
+            onOpenChange={(o) => !o && setMov(null)}
+          />
           <CerrarCajaDialog
             open={cerrando}
             onOpenChange={setCerrando}
@@ -238,10 +242,10 @@ function SesionAbierta({
   const [extornando, setExtornando] = React.useState<VentaSesionRow | null>(null);
   const { pending, exec } = useAction();
 
-  function confirmarExtorno({ motivo }: { motivo: string }) {
+  function confirmarExtorno({ motivo, pin }: { motivo: string; pin?: string }) {
     if (!extornando) return;
     const v = extornando;
-    void exec(() => anular({ ventaId: v.id, motivo }), {
+    void exec(() => anular({ ventaId: v.id, motivo, pin: pin! }), {
       success: `Venta ${numeroComprobante(v)} extornada correctamente`,
       onSuccess: () => setExtornando(null),
     });
@@ -534,8 +538,8 @@ function SesionAbierta({
       <PinDialog
         open={!!extornando}
         onOpenChange={(o) => !o && setExtornando(null)}
-        title="Extornar venta del turno actual"
-        requirePin={false}
+        title="Extornar venta (Autorización requerida)"
+        requirePin={true}
         description={
           extornando && (
             <div className="space-y-1.5 text-xs">
@@ -543,13 +547,13 @@ function SesionAbierta({
                 Se anulará el comprobante <span className="font-mono font-bold text-foreground">{numeroComprobante(extornando)}</span> por{" "}
                 <strong className="text-foreground">{formatMoney(extornando.total)}</strong>.
               </p>
-              <div className="rounded-md border border-border/80 bg-muted/40 p-2 text-muted-foreground">
-                ✓ <strong>Turno actual:</strong> El dinero se descontará inmediatamente del saldo esperado de esta caja y el stock se repondrá en inventario.
+              <div className="rounded-md border border-destructive/30 bg-destructive/10 p-2 text-destructive">
+                🔒 <strong>Seguridad:</strong> Para prevenir fraude en efectivo, cualquier extorno exige obligatoriamente autorización con PIN de Administrador.
               </div>
             </div>
           )
         }
-        confirmLabel="Confirmar extorno"
+        confirmLabel="Autorizar extorno"
         pending={pending}
         onConfirm={confirmarExtorno}
       />
