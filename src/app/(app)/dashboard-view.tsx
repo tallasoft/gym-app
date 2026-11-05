@@ -119,7 +119,7 @@ export function DashboardView({ data }: { data: DashboardData }) {
       />
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-7 gap-3.5">
         <KpiLink href={links.socios ? "/socios" : undefined}>
           <StatCard
             label="Socios activos"
@@ -229,7 +229,7 @@ function KpiLink({ href, children }: { href?: string; children: React.ReactNode 
   return (
     <Link
       href={href}
-      className="block rounded-xl transition hover:-translate-y-px hover:shadow-md focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none [&>div]:h-full"
+      className="block rounded-2xl transition-all duration-150 hover:-translate-y-0.5 active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none [&>div]:h-full"
     >
       {children}
     </Link>
@@ -268,7 +268,7 @@ function ChartTooltip({
   const fmt = (v: unknown) => (money ? formatMoney(Number(v)) : `${formatNumber(Number(v))}${unit ? ` ${unit}` : ""}`);
   const total = rows.reduce((a, r) => a + Number(r.value ?? 0), 0);
   return (
-    <div className="min-w-36 rounded-lg border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md">
+    <div className="min-w-36 rounded-2xl border border-border/80 bg-popover/95 px-3.5 py-2.5 text-xs text-popover-foreground shadow-lg backdrop-blur-xl">
       {label !== undefined && label !== null && label !== "" && <p className="mb-1.5 font-medium">{label}</p>}
       <div className="space-y-1">
         {rows.map((r, i) => (

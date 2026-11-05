@@ -68,11 +68,11 @@ export function CommandPalette({
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/40 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
-        <DialogPrimitive.Content className="fixed top-[15vh] left-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 overflow-hidden rounded-xl border bg-popover shadow-2xl data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95">
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-md data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+        <DialogPrimitive.Content className="fixed top-[15vh] left-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 overflow-hidden rounded-2xl border border-border/80 bg-popover/95 shadow-2xl backdrop-blur-2xl data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95">
           <DialogPrimitive.Title className="sr-only">Búsqueda rápida</DialogPrimitive.Title>
-          <div className="flex items-center gap-2 border-b px-4">
-            <Search className="size-4 text-muted-foreground" />
+          <div className="flex items-center gap-3 border-b border-border/80 px-4.5">
+            <Search className="size-4.5 text-muted-foreground" />
             <input
               autoFocus
               value={q}
@@ -90,11 +90,11 @@ export function CommandPalette({
                 }
               }}
               placeholder={canSearchSocios ? "Busca un socio por nombre o DNI, o una sección…" : "Ir a una sección…"}
-              className="h-12 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+              className="h-13 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
             />
           </div>
-          <ul className="max-h-80 overflow-y-auto p-1.5">
-            {items.length === 0 && <li className="px-3 py-6 text-center text-sm text-muted-foreground">Sin resultados</li>}
+          <ul className="max-h-80 overflow-y-auto p-2 space-y-0.5">
+            {items.length === 0 && <li className="px-3 py-6 text-center text-xs text-muted-foreground">Sin resultados encontrados</li>}
             {items.map((it, idx) => {
               const Icon = it.icon;
               return (
@@ -104,14 +104,18 @@ export function CommandPalette({
                     onMouseEnter={() => setActive(idx)}
                     onClick={() => go(it)}
                     className={cn(
-                      "flex w-full cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-left text-sm",
-                      idx === active && "bg-accent text-accent-foreground",
+                      "flex w-full cursor-pointer items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-xs font-medium transition-colors",
+                      idx === active ? "bg-primary text-primary-foreground font-semibold" : "hover:bg-muted/60 text-foreground",
                     )}
                   >
-                    <Icon className="size-4 text-muted-foreground" />
+                    <Icon className={cn("size-4", idx === active ? "text-primary-foreground" : "text-muted-foreground")} />
                     <span className="flex-1 truncate">{it.label}</span>
-                    {it.hint && <span className="text-xs text-muted-foreground">{it.hint}</span>}
-                    {idx === active && <CornerDownLeft className="size-3.5 text-muted-foreground" />}
+                    {it.hint && (
+                      <span className={cn("text-[11px]", idx === active ? "text-primary-foreground/80" : "text-muted-foreground")}>
+                        {it.hint}
+                      </span>
+                    )}
+                    {idx === active && <CornerDownLeft className="size-3.5 text-primary-foreground" />}
                   </button>
                 </li>
               );

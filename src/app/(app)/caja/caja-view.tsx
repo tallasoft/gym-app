@@ -427,8 +427,8 @@ function SesionAbierta({
                     <Icon className="size-4 text-muted-foreground" />
                     <span className="flex-1 font-medium">{METODO_PAGO_LABEL[m]}</span>
                     {ocultar ? (
-                      <span className="text-xs text-muted-foreground italic flex items-center gap-1 bg-muted/60 px-2 py-0.5 rounded border border-dashed">
-                        🔒 Oculto hasta el cierre
+                      <span className="text-xs text-muted-foreground italic flex items-center gap-1.5 bg-muted/60 px-2 py-0.5 rounded-md border border-dashed">
+                        <Lock className="size-3 text-muted-foreground" /> Oculto hasta el cierre
                       </span>
                     ) : (
                       <span className="tabular font-medium">{formatMoney(monto)}</span>

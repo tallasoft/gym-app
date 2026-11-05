@@ -75,10 +75,30 @@ export function AppShell({
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [paletteOpen, setPaletteOpen] = React.useState(false);
   const [pwdOpen, setPwdOpen] = React.useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);
   const pendientes = usePendientes(user.permisos.includes("solicitudes:ver"));
   const pathname = usePathname();
 
   React.useEffect(() => setMobileOpen(false), [pathname]);
+
+  React.useEffect(() => {
+    try {
+      const saved = localStorage.getItem("gym_sidebar_collapsed");
+      if (saved !== null) {
+        setSidebarCollapsed(saved === "true");
+      }
+    } catch {}
+  }, []);
+
+  const toggleSidebar = React.useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("gym_sidebar_collapsed", String(next));
+      } catch {}
+      return next;
+    });
+  }, []);
 
   React.useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -91,38 +111,62 @@ export function AppShell({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const sidebar = <SidebarContent nav={nav} empresa={empresa} pendientes={pendientes} />;
-
   return (
     <UserContext.Provider value={user}>
       <EmpresaContext.Provider value={empresa}>
       <ModulosContext.Provider value={modulos}>
         <div className="flex min-h-screen">
-          <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col bg-sidebar text-sidebar-foreground lg:flex">{sidebar}</aside>
+          <aside
+            className={cn(
+              "fixed inset-y-0 left-0 z-30 hidden flex-col bg-sidebar text-sidebar-foreground transition-[width] duration-200 ease-in-out lg:flex",
+              sidebarCollapsed ? "w-[68px]" : "w-60"
+            )}
+          >
+            <SidebarContent nav={nav} empresa={empresa} pendientes={pendientes} collapsed={sidebarCollapsed} />
+          </aside>
+
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
             <SheetContent side="left" className="w-64 border-sidebar-border bg-sidebar p-0 text-sidebar-foreground">
               <SheetTitle className="sr-only">Menú</SheetTitle>
-              {sidebar}
+              <SidebarContent nav={nav} empresa={empresa} pendientes={pendientes} collapsed={false} />
             </SheetContent>
           </Sheet>
 
-          <div className="flex min-w-0 flex-1 flex-col lg:pl-60">
-            <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/70 sm:px-6">
-              <Button variant="ghost" size="icon-sm" className="lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Abrir menú">
-                <Menu />
+          <div
+            className={cn(
+              "flex min-w-0 flex-1 flex-col transition-[padding-left] duration-200 ease-in-out",
+              sidebarCollapsed ? "lg:pl-[68px]" : "lg:pl-60"
+            )}
+          >
+            <header className="sticky top-0 z-20 flex h-15 items-center gap-2.5 border-b border-border/80 bg-background/80 px-4 backdrop-blur-xl supports-[backdrop-filter]:bg-background/70 sm:px-6">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => {
+                  if (typeof window !== "undefined" && window.innerWidth >= 1024) {
+                    toggleSidebar();
+                  } else {
+                    setMobileOpen(true);
+                  }
+                }}
+                aria-label={sidebarCollapsed ? "Expandir menú lateral" : "Colapsar menú lateral"}
+                title={sidebarCollapsed ? "Expandir menú lateral" : "Colapsar a solo iconos"}
+                className="shrink-0 text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                <Menu className="size-5" />
               </Button>
 
               <button
                 type="button"
                 onClick={() => setPaletteOpen(true)}
-                className="flex h-9 w-full max-w-sm cursor-pointer items-center gap-2 rounded-md border bg-card px-3 text-sm text-muted-foreground shadow-xs transition hover:bg-muted/50"
+                className="flex h-10 w-full max-w-sm cursor-pointer items-center gap-2.5 rounded-xl border border-input/80 bg-card/80 px-3.5 text-xs font-medium text-muted-foreground shadow-2xs backdrop-blur-md transition hover:bg-muted/50 hover:border-border"
               >
                 <Search className="size-4" />
                 <span className="flex-1 text-left">Buscar socio o ir a…</span>
-                <kbd className="hidden rounded border bg-muted px-1.5 font-mono text-[10px] sm:inline">Ctrl K</kbd>
+                <kbd className="hidden rounded-md border border-border bg-muted/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground sm:inline">Ctrl K</kbd>
               </button>
 
-              <div className="ml-auto flex items-center gap-1.5">
+              <div className="ml-auto flex items-center gap-2">
                 {user.permisos.includes("caja:ver") && <CajaIndicator caja={caja} />}
                 {user.permisos.includes("solicitudes:ver") && (
                   <Button variant="ghost" size="icon-sm" asChild aria-label="Solicitudes pendientes">
@@ -160,33 +204,49 @@ export function AppShell({
   );
 }
 
-function SidebarContent({ nav, empresa, pendientes }: { nav: NavGroup[]; empresa: ShellEmpresa; pendientes: number }) {
+function SidebarContent({
+  nav,
+  empresa,
+  pendientes,
+  collapsed = false,
+}: {
+  nav: NavGroup[];
+  empresa: ShellEmpresa;
+  pendientes: number;
+  collapsed?: boolean;
+}) {
   const logoUrl = empresa.logoUrl;
   const pathname = usePathname();
   const catalogo = useModulo("CATALOGO");
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-14 items-center gap-2.5 border-b border-sidebar-border px-4">
+      <div className={cn("flex h-15 items-center border-b border-sidebar-border transition-all", collapsed ? "justify-center px-2" : "gap-3 px-4.5")}>
         {logoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={logoUrl} alt="Logo" className="size-8 rounded-md bg-white object-contain" />
+          <img src={logoUrl} alt="Logo" className="size-8.5 rounded-xl bg-white object-contain p-0.5 shadow-xs shrink-0" title={empresa.nombre} />
         ) : (
-          <div className="flex size-8 items-center justify-center rounded-md bg-sidebar-primary text-sidebar">
-            <Dumbbell className="size-4" />
+          <div className="flex size-8.5 items-center justify-center rounded-xl bg-sidebar-primary text-sidebar shadow-xs font-bold shrink-0" title={empresa.nombre}>
+            <Dumbbell className="size-4.5" />
           </div>
         )}
-        <div className="leading-tight">
-          <p className="max-w-40 truncate text-[13px] font-semibold tracking-[0.12em] text-white uppercase" title={empresa.nombre}>
-            {empresa.nombre}
-          </p>
-          <p className="text-[11px] text-sidebar-muted">Gestión de gimnasio</p>
-        </div>
+        {!collapsed && (
+          <div className="leading-tight min-w-0 flex-1">
+            <p className="max-w-40 truncate text-[13px] font-bold tracking-tight text-white" title={empresa.nombre}>
+              {empresa.nombre}
+            </p>
+            <p className="text-[11px] font-medium text-sidebar-muted">Gestión de gimnasio</p>
+          </div>
+        )}
       </div>
-      <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+      <nav className={cn("flex-1 overflow-y-auto py-3 space-y-4", collapsed ? "px-2" : "px-3")}>
         {nav.map((g) => (
           <div key={g.label}>
-            <p className="mb-1.5 px-2 text-[11px] font-medium tracking-wider text-sidebar-muted uppercase">{g.label}</p>
-            <ul className="space-y-0.5">
+            {!collapsed ? (
+              <p className="mb-2 px-2.5 text-[10px] font-bold tracking-wider text-sidebar-muted uppercase">{g.label}</p>
+            ) : (
+              <div className="my-2 border-t border-sidebar-border/40 mx-2" />
+            )}
+            <ul className="space-y-1">
               {g.items.map((item) => {
                 const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
                 const Icon = item.icon;
@@ -194,19 +254,25 @@ function SidebarContent({ nav, empresa, pendientes }: { nav: NavGroup[]; empresa
                   <li key={item.href}>
                     <Link
                       href={item.href}
+                      title={collapsed ? item.label : undefined}
                       className={cn(
-                        "group flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13.5px] transition-colors",
+                        "group relative flex items-center rounded-xl transition-all duration-150 active:scale-[0.98]",
+                        collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2 text-[13px] font-medium",
                         active
-                          ? "bg-sidebar-accent font-medium text-white"
-                          : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-white",
+                          ? "bg-sidebar-accent font-semibold text-white shadow-2xs"
+                          : "text-sidebar-foreground/80 hover:bg-sidebar-accent/50 hover:text-white",
                       )}
                     >
                       <Icon
-                        className={cn("size-4", active ? "text-sidebar-primary" : "text-sidebar-muted group-hover:text-sidebar-foreground")}
+                        className={cn("size-4.5 shrink-0 transition-colors", active ? "text-sidebar-primary" : "text-sidebar-muted group-hover:text-sidebar-foreground")}
                       />
-                      <span className="flex-1">{item.label}</span>
+                      {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
                       {item.badge === "solicitudes" && pendientes > 0 && (
-                        <span className="rounded-full bg-sidebar-primary px-1.5 text-[11px] font-semibold text-sidebar">{pendientes}</span>
+                        collapsed ? (
+                          <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-sidebar-primary" />
+                        ) : (
+                          <span className="rounded-full bg-sidebar-primary px-2 py-0.5 text-[10px] font-bold text-sidebar">{pendientes}</span>
+                        )
                       )}
                     </Link>
                   </li>
@@ -217,9 +283,9 @@ function SidebarContent({ nav, empresa, pendientes }: { nav: NavGroup[]; empresa
         ))}
       </nav>
       {catalogo && (
-        <div className="border-t border-sidebar-border px-4 py-3 text-[11px] text-sidebar-muted">
-          <Link href={`/catalogo/${empresa.slug}`} target="_blank" className="hover:text-white">
-            Ver catálogo público ↗
+        <div className={cn("border-t border-sidebar-border py-3 text-[11px] text-sidebar-muted", collapsed ? "px-2 text-center" : "px-4")}>
+          <Link href={`/catalogo/${empresa.slug}`} target="_blank" className="hover:text-white font-medium" title="Ver catálogo público">
+            {collapsed ? "↗" : "Ver catálogo público ↗"}
           </Link>
         </div>
       )}
@@ -232,12 +298,13 @@ function CajaIndicator({ caja }: { caja: { turno: string; username: string } | n
     <Link
       href="/caja"
       className={cn(
-        "hidden h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium ring-1 ring-inset transition sm:inline-flex",
+        "hidden h-9 items-center gap-2 rounded-full px-3 text-xs font-semibold ring-1 ring-inset transition-all active:scale-[0.98] sm:inline-flex",
         caja
-          ? "bg-success/10 text-success ring-success/25 hover:bg-success/15"
+          ? "bg-success/15 text-success ring-success/30 hover:bg-success/25"
           : "bg-muted text-muted-foreground ring-border hover:bg-muted/70",
       )}
     >
+      <span className={cn("size-1.5 rounded-full shrink-0", caja ? "bg-success animate-pulse" : "bg-muted-foreground")} />
       <Wallet className="size-3.5" />
       {caja ? `Caja abierta · ${caja.turno}` : "Caja cerrada"}
     </Link>

@@ -3,11 +3,13 @@
 import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   Ban,
   Eye,
   FileCheck2,
   FileSpreadsheet,
   FileText,
+  Lock,
   MoreHorizontal,
   Printer,
   Receipt,
@@ -373,14 +375,25 @@ export function VentasView({
                     Se anulará el comprobante <span className="font-mono font-bold text-foreground">{numeroComprobante(anulando)}</span> por{" "}
                     <strong className="text-foreground">{formatMoney(anulando.total)}</strong>. Se repondrá el stock en inventario.
                   </p>
-                  {anulando.pago && <p className="text-warning font-medium">⚠️ Se cancelará la membresía del socio.</p>}
+                  {anulando.pago && (
+                    <p className="text-warning font-medium flex items-center gap-1.5">
+                      <AlertTriangle className="size-3.5 shrink-0" />
+                      <span>Se cancelará la membresía del socio.</span>
+                    </p>
+                  )}
                   {esCajaCerrada ? (
-                    <div className="rounded-md border border-destructive/30 bg-destructive/5 p-2 text-destructive">
-                      🔒 <strong>Caja cerrada:</strong> Esta transacción pertenece a un turno anterior. Requiere autorización con PIN de Administrador y registrará un egreso de devolución en la caja activa actual si hubo efectivo.
+                    <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-2.5 text-destructive flex items-start gap-2">
+                      <Lock className="size-4 shrink-0 mt-0.5" />
+                      <div>
+                        <strong>Caja cerrada:</strong> Esta transacción pertenece a un turno anterior. Requiere autorización con PIN de Administrador y registrará un egreso de devolución en la caja activa actual si hubo efectivo.
+                      </div>
                     </div>
                   ) : (
-                    <div className="rounded-md border border-border/80 bg-muted/40 p-2 text-muted-foreground">
-                      ✓ <strong>Turno actual:</strong> Al anularse, se descontará automáticamente del saldo esperado de tu caja abierta.
+                    <div className="rounded-xl border border-border/80 bg-muted/40 p-2.5 text-muted-foreground flex items-start gap-2">
+                      <span className="text-success font-bold">✓</span>
+                      <div>
+                        <strong>Turno actual:</strong> Al anularse, se descontará automáticamente del saldo esperado de tu caja abierta.
+                      </div>
                     </div>
                   )}
                 </div>
