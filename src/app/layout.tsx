@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ThemeProvider } from "next-themes";
 import { Toaster } from "sonner";
+import { GoogleAnalytics } from "@/components/google-analytics";
 import { fontVariables } from "./fonts";
 import "./globals.css";
 
@@ -17,6 +18,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           {children}
           <Toaster richColors position="top-right" closeButton />
         </ThemeProvider>
+        <GoogleAnalytics />
       </body>
     </html>
   );
