@@ -6,6 +6,7 @@ import {
   ArrowUpCircle,
   Banknote,
   Clock,
+  Coins,
   CreditCard,
   EyeOff,
   History,
@@ -80,7 +81,7 @@ export function CajaView({
   esAdmin?: boolean;
 }) {
   const [tab, setTab] = React.useState("actual");
-  const [mov, setMov] = React.useState<"EGRESO" | "RETIRO_FONDOS" | null>(null);
+  const [mov, setMov] = React.useState<"EGRESO" | "RETIRO_FONDOS" | "INGRESO_EXTRA" | null>(null);
   const [cerrando, setCerrando] = React.useState(false);
   const [forzandoCierre, setForzandoCierre] = React.useState(false);
   const [resultado, setResultado] = React.useState<CierreResultado | null>(null);
@@ -97,6 +98,13 @@ export function CajaView({
             <div className="flex flex-wrap items-center gap-2">
               {puedeOperar && (
                 <>
+                  <Button
+                    variant="outline"
+                    className="border-success/40 text-success hover:bg-success/10"
+                    onClick={() => setMov("INGRESO_EXTRA")}
+                  >
+                    <Coins /> Inyectar sencillo
+                  </Button>
                   <Button variant="outline" onClick={() => setMov("EGRESO")}>
                     <ArrowUpCircle /> Registrar egreso
                   </Button>
@@ -244,7 +252,19 @@ function SesionAbierta({
     {
       key: "tipo",
       header: "Tipo",
-      cell: (m) => <Badge tone={m.tipo === "EGRESO" ? "warning" : "info"}>{TIPO_MOV_CAJA_LABEL[m.tipo]}</Badge>,
+      cell: (m) => (
+        <Badge
+          tone={
+            m.tipo === "INGRESO_EXTRA"
+              ? "success"
+              : m.tipo === "EGRESO"
+              ? "warning"
+              : "info"
+          }
+        >
+          {TIPO_MOV_CAJA_LABEL[m.tipo]}
+        </Badge>
+      ),
     },
     { key: "descripcion", header: "Descripción", cell: (m) => <span className="block max-w-80 truncate">{m.descripcion}</span> },
     {
@@ -262,7 +282,17 @@ function SesionAbierta({
       key: "monto",
       header: "Monto",
       align: "right",
-      cell: (m) => <span className="tabular font-medium text-destructive">−{formatMoney(m.monto)}</span>,
+      cell: (m) => (
+        <span
+          className={cn(
+            "tabular font-medium",
+            m.tipo === "INGRESO_EXTRA" ? "text-success" : "text-destructive"
+          )}
+        >
+          {m.tipo === "INGRESO_EXTRA" ? "+" : "−"}
+          {formatMoney(m.monto)}
+        </span>
+      ),
     },
   ];
 
@@ -375,7 +405,16 @@ function SesionAbierta({
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Monto inicial" value={formatMoney(resumen.montoInicial)} icon={<Wallet />} hint="Fondo de apertura" />
+        <StatCard
+          label="Monto inicial"
+          value={formatMoney(resumen.montoInicial)}
+          icon={<Wallet />}
+          hint={
+            resumen.totalIngresosExtra > 0
+              ? `+ ${formatMoney(resumen.totalIngresosExtra)} inyección sencillo`
+              : "Fondo de apertura"
+          }
+        />
         <StatCard
           label="Ingresos totales"
           value={formatMoney(resumen.totalIngresos)}

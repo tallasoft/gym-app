@@ -830,6 +830,7 @@ model SesionCaja {
 enum TipoMovimientoCaja {
   EGRESO
   RETIRO_FONDOS
+  INGRESO_EXTRA
 
   @@schema("caja")
 }

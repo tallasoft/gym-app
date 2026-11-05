@@ -264,7 +264,7 @@ function SesionSheet({
                   <>
                     <Section title={`Movimientos de caja (${data.movimientos.length})`}>
                       {data.movimientos.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">Sin egresos ni retiros.</p>
+                        <p className="text-sm text-muted-foreground">Sin movimientos de caja.</p>
                       ) : (
                         <ul className="divide-y rounded-lg border text-sm">
                           {data.movimientos.map((m) => (
@@ -276,7 +276,15 @@ function SesionSheet({
                                   {m.autorizadoPor ? ` · aut. ${m.autorizadoPor}` : ""}
                                 </p>
                               </div>
-                              <span className="tabular shrink-0 font-medium text-destructive">−{formatMoney(m.monto)}</span>
+                              <span
+                                className={cn(
+                                  "tabular shrink-0 font-medium",
+                                  m.tipo === "INGRESO_EXTRA" ? "text-success" : "text-destructive"
+                                )}
+                              >
+                                {m.tipo === "INGRESO_EXTRA" ? "+" : "−"}
+                                {formatMoney(m.monto)}
+                              </span>
                             </li>
                           ))}
                         </ul>

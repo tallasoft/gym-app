@@ -73,6 +73,7 @@ export default async function CajaPage() {
       ingresosPlanes: r.ingresosPlanes,
       ingresosProductos: r.ingresosProductos,
       totalIngresos: r.totalIngresos,
+      totalIngresosExtra: r.totalIngresosExtra,
       totalEgresos: r.totalEgresos,
       totalRetiros: r.totalRetiros,
       cantidadVentas: r.cantidadVentas,

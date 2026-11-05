@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, CheckCircle2, EyeOff, LockOpen, ShieldAlert, TrendingDown, TrendingUp } from "lucide-react";
-import { abrirCaja, cerrarCaja, forzarCierreCaja, registrarEgreso, retirarFondos, type CierreResultado } from "@/actions/caja";
+import { AlertTriangle, CheckCircle2, Coins, EyeOff, LockOpen, ShieldAlert, TrendingDown, TrendingUp } from "lucide-react";
+import { abrirCaja, cerrarCaja, forzarCierreCaja, registrarEgreso, registrarIngresoExtra, retirarFondos, type CierreResultado } from "@/actions/caja";
 import { Button } from "@/components/ui/button";
 import { Input, NativeSelect, Textarea } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
@@ -112,7 +112,7 @@ export function MovimientoDialog({
   tipo,
   onOpenChange,
 }: {
-  tipo: "EGRESO" | "RETIRO_FONDOS" | null;
+  tipo: "EGRESO" | "RETIRO_FONDOS" | "INGRESO_EXTRA" | null;
   onOpenChange: (o: boolean) => void;
 }) {
   return (
@@ -122,21 +122,29 @@ export function MovimientoDialog({
   );
 }
 
-function MovimientoForm({ tipo, onOpenChange }: { tipo: "EGRESO" | "RETIRO_FONDOS"; onOpenChange: (o: boolean) => void }) {
+function MovimientoForm({ tipo, onOpenChange }: { tipo: "EGRESO" | "RETIRO_FONDOS" | "INGRESO_EXTRA"; onOpenChange: (o: boolean) => void }) {
   const [descripcion, setDescripcion] = React.useState("");
   const [monto, setMonto] = React.useState("");
   const [pin, setPin] = React.useState("");
   const { pending, exec } = useAction();
   const retiro = tipo === "RETIRO_FONDOS";
+  const ingresoExtra = tipo === "INGRESO_EXTRA";
+  const requierePin = retiro || ingresoExtra;
 
   const n = toNum(monto);
-  const valid = descripcion.trim().length >= 3 && n > 0 && (!retiro || pin.length >= 4);
+  const valid = descripcion.trim().length >= 3 && n > 0 && (!requierePin || pin.length >= 4);
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!valid) return;
-    const opts = { success: retiro ? "Retiro registrado" : "Egreso registrado", onSuccess: () => onOpenChange(false) };
-    if (retiro) exec(() => retirarFondos({ descripcion, monto: round2(n), pin }), opts);
+    const msg = ingresoExtra
+      ? "Inyección de sencillo registrada"
+      : retiro
+      ? "Retiro registrado"
+      : "Egreso registrado";
+    const opts = { success: msg, onSuccess: () => onOpenChange(false) };
+    if (ingresoExtra) exec(() => registrarIngresoExtra({ descripcion, monto: round2(n), pin }), opts);
+    else if (retiro) exec(() => retirarFondos({ descripcion, monto: round2(n), pin }), opts);
     else exec(() => registrarEgreso({ descripcion, monto: round2(n) }), opts);
   }
 
@@ -144,11 +152,14 @@ function MovimientoForm({ tipo, onOpenChange }: { tipo: "EGRESO" | "RETIRO_FONDO
     <form onSubmit={submit} className="contents">
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2">
+          {ingresoExtra && <Coins className="size-4 text-success" />}
           {retiro && <ShieldAlert className="size-4 text-destructive" />}
-          {retiro ? "Retiro de fondos" : "Registrar egreso"}
+          {ingresoExtra ? "Inyección de sencillo" : retiro ? "Retiro de fondos" : "Registrar egreso"}
         </DialogTitle>
         <DialogDescription>
-          {retiro
+          {ingresoExtra
+            ? "Inyección de monedas o sencillo al cajón a mitad de turno. Requiere PIN de administrador."
+            : retiro
             ? "Retiro de efectivo de la caja (p. ej. depósito o entrega al administrador). Requiere PIN de administrador."
             : "Salida de efectivo por gastos del turno (compras menores, servicios, etc.)."}
         </DialogDescription>
@@ -159,7 +170,13 @@ function MovimientoForm({ tipo, onOpenChange }: { tipo: "EGRESO" | "RETIRO_FONDO
             value={descripcion}
             onChange={(e) => setDescripcion(e.target.value)}
             maxLength={255}
-            placeholder={retiro ? "Ej. Depósito bancario" : "Ej. Compra de útiles de limpieza"}
+            placeholder={
+              ingresoExtra
+                ? "Ej. Inyección de monedas de S/ 1 y S/ 2 para cambio"
+                : retiro
+                ? "Ej. Depósito bancario"
+                : "Ej. Compra de útiles de limpieza"
+            }
             autoFocus
           />
         </Field>
@@ -172,7 +189,7 @@ function MovimientoForm({ tipo, onOpenChange }: { tipo: "EGRESO" | "RETIRO_FONDO
             className="tabular text-right"
           />
         </Field>
-        {retiro && (
+        {requierePin && (
           <Field label="PIN de administrador" required hint="Un administrador debe ingresar su PIN para autorizar.">
             <Input
               type="password"
@@ -189,8 +206,14 @@ function MovimientoForm({ tipo, onOpenChange }: { tipo: "EGRESO" | "RETIRO_FONDO
         <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
           Cancelar
         </Button>
-        <Button type="submit" variant={retiro ? "destructive" : "default"} disabled={!valid} loading={pending}>
-          {retiro ? "Autorizar retiro" : "Registrar egreso"}
+        <Button
+          type="submit"
+          variant={retiro ? "destructive" : "default"}
+          className={cn(ingresoExtra && "bg-success text-success-foreground hover:bg-success/90")}
+          disabled={!valid}
+          loading={pending}
+        >
+          {ingresoExtra ? "Autorizar inyección" : retiro ? "Autorizar retiro" : "Registrar egreso"}
         </Button>
       </DialogFooter>
     </form>

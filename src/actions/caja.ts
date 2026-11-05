@@ -149,6 +149,23 @@ export async function retirarFondos(input: z.input<typeof retiroSchema>) {
   });
 }
 
+const ingresoExtraSchema = movSchema.extend({ pin: z.string().trim().min(4, "Ingresa el PIN de administrador") });
+
+export async function registrarIngresoExtra(input: z.input<typeof ingresoExtraSchema>) {
+  return run(async () => {
+    const user = await requireUser("caja:operar");
+    const d = ingresoExtraSchema.parse(input);
+    await registrarMovimiento({
+      tipo: "INGRESO_EXTRA",
+      descripcion: d.descripcion,
+      monto: round2(d.monto),
+      username: user.username,
+      pinAdmin: d.pin,
+    });
+    revalidar();
+  });
+}
+
 /** Detalle de una sesión (historial de cierres): movimientos, ventas y resumen guardado. */
 export async function detalleSesion(sesionId: number) {
   return run(async () => {

@@ -70,6 +70,7 @@ export type ResumenCaja = {
   ingresosPlanes: number;
   ingresosProductos: number;
   totalIngresos: number;
+  totalIngresosExtra: number;
   totalEgresos: number;
   totalRetiros: number;
   totalMovimientos: number;
@@ -111,6 +112,7 @@ export async function construirResumen(sesionId: number, db: Db = prisma): Promi
     if (v.pago) ingresosPlanes += num(v.total);
     else ingresosProductos += num(v.total);
   }
+  const totalIngresosExtra = num(movimientos.find((m) => m.tipo === "INGRESO_EXTRA")?._sum.monto);
   const totalEgresos = num(movimientos.find((m) => m.tipo === "EGRESO")?._sum.monto);
   const totalRetiros = num(movimientos.find((m) => m.tipo === "RETIRO_FONDOS")?._sum.monto);
   const totalMovimientos = totalEgresos + totalRetiros;
@@ -125,11 +127,12 @@ export async function construirResumen(sesionId: number, db: Db = prisma): Promi
     ingresosPlanes: round2(ingresosPlanes),
     ingresosProductos: round2(ingresosProductos),
     totalIngresos: round2(totalIngresos),
+    totalIngresosExtra: round2(totalIngresosExtra),
     totalEgresos: round2(totalEgresos),
     totalRetiros: round2(totalRetiros),
     totalMovimientos: round2(totalMovimientos),
     cantidadVentas: ventas.length,
-    montoEsperadoEfectivo: round2(num(sesion.montoInicial) + efectivo - totalMovimientos),
+    montoEsperadoEfectivo: round2(num(sesion.montoInicial) + efectivo + totalIngresosExtra - (totalEgresos + totalRetiros)),
   };
 }
 
@@ -245,7 +248,7 @@ export async function cierreForzado(input: {
 }
 
 export async function registrarMovimiento(input: {
-  tipo: "EGRESO" | "RETIRO_FONDOS";
+  tipo: "EGRESO" | "RETIRO_FONDOS" | "INGRESO_EXTRA";
   descripcion: string;
   monto: number;
   username: string;
@@ -257,15 +260,20 @@ export async function registrarMovimiento(input: {
   return prisma.$transaction(async (tx) => {
     const sesion = await requireSesionActiva(tx);
     const autorizadoPor =
-      input.tipo === "RETIRO_FONDOS" ? await validarPinAdmin(input.pinAdmin, tx) : null;
+      input.tipo === "RETIRO_FONDOS" || input.tipo === "INGRESO_EXTRA"
+        ? await validarPinAdmin(input.pinAdmin, tx)
+        : null;
 
-    const resumen = await construirResumen(sesion.id, tx);
-    if (input.monto > resumen.montoEsperadoEfectivo) {
-      fail(`No hay suficiente efectivo en caja para este movimiento.`);
+    if (input.tipo !== "INGRESO_EXTRA") {
+      const resumen = await construirResumen(sesion.id, tx);
+      if (input.monto > resumen.montoEsperadoEfectivo) {
+        fail(`No hay suficiente efectivo en caja para este movimiento.`);
+      }
     }
 
     return tx.movimientoCaja.create({
-      data: { empresaId: await empresaActual(),
+      data: {
+        empresaId: await empresaActual(),
         sesionId: sesion.id,
         tipo: input.tipo,
         descripcion: input.descripcion.trim(),

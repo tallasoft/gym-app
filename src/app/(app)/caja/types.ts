@@ -18,14 +18,17 @@ export type ResumenVisible = {
   ingresosPlanes: number;
   ingresosProductos: number;
   totalIngresos: number;
+  totalIngresosExtra: number;
   totalEgresos: number;
   totalRetiros: number;
   cantidadVentas: number;
 };
 
+export type TipoMovimientoCajaT = "EGRESO" | "RETIRO_FONDOS" | "INGRESO_EXTRA";
+
 export type MovimientoCajaRow = {
   id: number;
-  tipo: "EGRESO" | "RETIRO_FONDOS";
+  tipo: TipoMovimientoCajaT;
   descripcion: string;
   monto: number;
   username: string;
@@ -71,7 +74,8 @@ export const ESTADO_SESION_UI: Record<EstadoSesionT, { label: string; tone: "suc
   SOBRANTE: { label: "Sobrante", tone: "warning" },
 };
 
-export const TIPO_MOV_CAJA_LABEL: Record<MovimientoCajaRow["tipo"], string> = {
+export const TIPO_MOV_CAJA_LABEL: Record<TipoMovimientoCajaT, string> = {
   EGRESO: "Egreso",
   RETIRO_FONDOS: "Retiro de fondos",
+  INGRESO_EXTRA: "Inyección de sencillo",
 };
