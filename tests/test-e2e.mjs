@@ -178,6 +178,93 @@ const res3 = calcularCaja({
 });
 assert(res3.estado === "SOBRANTE" && res3.diferencia === 15, "3.3 Surplus cash detected (SOBRANTE: +15)");
 
+// ─────────────────────────────────────────────────────────────
+// SUITE 4: Anti-Fraud Voucher & Operation Number Validation
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ SUITE 4: Anti-Fraud Voucher & Operation Number Validation");
+
+function normalizarNumeroOperacion(op) {
+  if (!op) return "";
+  return op.replace(/\s+/g, "").trim().toUpperCase();
+}
+
+function validarOperacionReglas({ numeroOperacion, metodoPago, transaccionesExistentes = [] }) {
+  const norm = normalizarNumeroOperacion(numeroOperacion);
+  if (metodoPago === "YAPE_PLIN" || metodoPago === "TRANSFERENCIA") {
+    if (!norm) {
+      return { ok: false, error: "El número de operación es obligatorio para pagos con Yape, Plin o Transferencia." };
+    }
+  }
+  if (!norm) return { ok: true, normalizado: "" };
+
+  const ahora = Date.now();
+  const limite30Dias = ahora - 30 * 24 * 60 * 60 * 1000;
+
+  const existente = transaccionesExistentes.find(
+    (t) =>
+      normalizarNumeroOperacion(t.numeroOperacion) === norm &&
+      (t.metodoPago === metodoPago || !metodoPago || !t.metodoPago) &&
+      new Date(t.fecha).getTime() >= limite30Dias,
+  );
+
+  if (existente) {
+    return {
+      ok: false,
+      error: `El N° de operación "${norm}" ya fue registrado el ${existente.fecha} en el comprobante ${existente.comprobante}. No se permite reutilizar vouchers de pago.`,
+    };
+  }
+
+  return { ok: true, normalizado: norm };
+}
+
+// Test 4.1: Normalization strips whitespace and transforms to uppercase
+const normResult = normalizarNumeroOperacion("  op- 98 76 54  ");
+assert(normResult === "OP-987654", "4.1 Normalization removes all whitespace and converts to uppercase");
+
+// Test 4.2: Missing operation number rejected for YAPE_PLIN
+const valYapeSinOp = validarOperacionReglas({ metodoPago: "YAPE_PLIN", numeroOperacion: "   " });
+assert(!valYapeSinOp.ok, "4.2 Missing operation number rejected for Yape / Plin");
+
+// Test 4.3: Missing operation number rejected for TRANSFERENCIA
+const valTransfSinOp = validarOperacionReglas({ metodoPago: "TRANSFERENCIA", numeroOperacion: "" });
+assert(!valTransfSinOp.ok, "4.3 Missing operation number rejected for Bank Transfer");
+
+// Test 4.4: EFECTIVO does not require operation number
+const valEfectivo = validarOperacionReglas({ metodoPago: "EFECTIVO", numeroOperacion: "" });
+assert(valEfectivo.ok, "4.4 Cash payment succeeds without operation number");
+
+// Test 4.5: Reusing voucher within 30 days is blocked
+const dbMock = [
+  {
+    numeroOperacion: "98765432",
+    metodoPago: "YAPE_PLIN",
+    fecha: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
+    comprobante: "Boleta B001-142",
+  },
+];
+const valDuplicado = validarOperacionReglas({
+  metodoPago: "YAPE_PLIN",
+  numeroOperacion: " 9876 5432 ",
+  transaccionesExistentes: dbMock,
+});
+assert(!valDuplicado.ok && valDuplicado.error.includes("Boleta B001-142"), "4.5 Duplicate voucher within 30 days is blocked with descriptive error");
+
+// Test 4.6: Expired voucher (> 30 days ago) is not blocked
+const dbMockAntiguo = [
+  {
+    numeroOperacion: "11223344",
+    metodoPago: "TRANSFERENCIA",
+    fecha: new Date(Date.now() - 40 * 24 * 60 * 60 * 1000).toISOString(),
+    comprobante: "Nota de Venta #50",
+  },
+];
+const valAntiguo = validarOperacionReglas({
+  metodoPago: "TRANSFERENCIA",
+  numeroOperacion: "11223344",
+  transaccionesExistentes: dbMockAntiguo,
+});
+assert(valAntiguo.ok, "4.6 Operation older than 30 days does not trigger duplicate error");
+
 console.log("\n==================================================");
 console.log(`🏁 TEST RESULTS: ${passed} PASSED | ${failed} FAILED`);
 console.log("==================================================");

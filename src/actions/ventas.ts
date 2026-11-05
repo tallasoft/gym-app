@@ -44,6 +44,7 @@ const posSchema = z.object({
       z.object({
         metodoPago: z.enum(METODOS_PAGO, { message: "Método de pago inválido" }),
         monto: z.coerce.number().positive("Cada pago debe ser mayor a cero"),
+        numeroOperacion: z.string().trim().optional().nullable(),
       }),
     )
     .min(1, "Registra al menos un método de pago.")

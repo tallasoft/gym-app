@@ -736,6 +736,7 @@ model Venta {
   estadoSunat        String?         @map("estado_sunat") @db.VarChar(255)
   clienteNombre      String?         @map("cliente_nombre") @db.VarChar(255)
   clienteDocumento   String?         @map("cliente_documento") @db.VarChar(20)
+  numeroOperacion    String?         @map("numero_operacion") @db.VarChar(50)
   enlacePdfTicket    String?         @map("enlace_pdf_ticket") @db.VarChar(500)
   enlacePdfA4        String?         @map("enlace_pdf_a4") @db.VarChar(500)
   enlaceXmlSinFirmar String?         @map("enlace_xml_sin_firmar") @db.VarChar(500)
@@ -761,6 +762,7 @@ model Venta {
   @@index([fecha])
   @@index([empresaId, serie, correlativo])
   @@index([empresaId])
+  @@index([empresaId, numeroOperacion])
   @@map("ventas")
   @@schema("ventas")
 }
@@ -781,13 +783,15 @@ model DetalleVenta {
 }
 
 model PagoVenta {
-  id         Int        @id @default(autoincrement())
-  ventaId    Int        @map("venta_id")
-  metodoPago MetodoPago @map("metodo_pago")
-  monto      Decimal    @db.Decimal(10, 2)
+  id              Int        @id @default(autoincrement())
+  ventaId         Int        @map("venta_id")
+  metodoPago      MetodoPago @map("metodo_pago")
+  monto           Decimal    @db.Decimal(10, 2)
+  numeroOperacion String?    @map("numero_operacion") @db.VarChar(50)
 
   venta Venta @relation(fields: [ventaId], references: [id], onDelete: Cascade)
 
+  @@index([numeroOperacion])
   @@map("pagos_venta")
   @@schema("ventas")
 }
@@ -902,6 +906,7 @@ model SolicitudMembresia {
   empresa   Empresa   @relation(fields: [empresaId], references: [id])
 
   @@index([empresaId])
+  @@index([empresaId, numeroOperacion])
   @@map("solicitudes_membresia")
   @@schema("web")
 }
@@ -925,6 +930,7 @@ model SolicitudProducto {
   empresa Empresa                    @relation(fields: [empresaId], references: [id])
 
   @@index([empresaId])
+  @@index([empresaId, numeroOperacion])
   @@map("solicitudes_producto")
   @@schema("web")
 }

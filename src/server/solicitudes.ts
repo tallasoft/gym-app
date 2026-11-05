@@ -10,14 +10,7 @@ import { moverStock } from "@/server/inventario";
 import { registrarVenta } from "@/server/ventas";
 import { empresaActual } from "@/lib/tenant";
 import { verificarLimite } from "@/server/limites";
-
-async function operacionUsada(numero: string) {
-  const [a, b] = await Promise.all([
-    prisma.solicitudMembresia.count({ where: { numeroOperacion: numero } }),
-    prisma.solicitudProducto.count({ where: { numeroOperacion: numero } }),
-  ]);
-  return a + b > 0;
-}
+import { validarOperacionUnica } from "@/server/antifraude";
 
 export type DatosCliente = {
   dni: string;
@@ -31,7 +24,10 @@ export type DatosCliente = {
 // ─────────────── Público (catálogo) ───────────────
 
 export async function crearSolicitudMembresia(d: DatosCliente & { membresiaId: number }) {
-  if (await operacionUsada(d.numeroOperacion)) fail("El número de operación ingresado ya ha sido registrado.");
+  const opNormalizado = await validarOperacionUnica(prisma, {
+    numeroOperacion: d.numeroOperacion,
+    metodoPago: "TRANSFERENCIA",
+  });
   const m = await prisma.membresia.findUnique({ where: { id: d.membresiaId } });
   if (!m || m.estado !== "DISPONIBLE" || !m.mostrarEnCatalogo) fail("El plan seleccionado no está disponible.");
   const sol = await prisma.solicitudMembresia.create({
@@ -40,7 +36,7 @@ export async function crearSolicitudMembresia(d: DatosCliente & { membresiaId: n
       nombreCompleto: d.nombreCompleto,
       telefono: d.telefono,
       email: d.email,
-      numeroOperacion: d.numeroOperacion,
+      numeroOperacion: opNormalizado,
       comprobanteUrl: d.comprobanteUrl,
       membresiaId: m.id,
       estado: "PENDIENTE",
@@ -55,7 +51,7 @@ export async function crearSolicitudMembresia(d: DatosCliente & { membresiaId: n
     nombrePlan: m.nombre,
     duracionDias: m.duracionDias,
     precio: Number(m.precio),
-    numeroOperacion: d.numeroOperacion,
+    numeroOperacion: opNormalizado,
   });
   return sol;
 }
@@ -63,13 +59,18 @@ export async function crearSolicitudMembresia(d: DatosCliente & { membresiaId: n
 /** Crea el pedido y reserva el stock inmediatamente. El total se calcula con precios del servidor. */
 export async function crearSolicitudProducto(d: DatosCliente & { items: { productoId: number; cantidad: number }[] }) {
   if (!d.items.length) fail("El pedido debe incluir al menos un producto.");
-  if (await operacionUsada(d.numeroOperacion)) fail("El número de operación ingresado ya ha sido registrado.");
 
   // Guardamos datos para el email fuera de la transacción
   let itemsParaMail: { cantidad: number; precioUnitario: number; nombre: string }[] = [];
   let totalCalculado = 0;
+  let opFinal = "";
 
   const sol = await prisma.$transaction(async (tx) => {
+    const opNormalizado = await validarOperacionUnica(tx, {
+      numeroOperacion: d.numeroOperacion,
+      metodoPago: "YAPE_PLIN",
+    });
+    opFinal = opNormalizado;
     const productos = await tx.producto.findMany({ where: { id: { in: d.items.map((i) => i.productoId) }, activo: true } });
     const items = d.items.map((i) => {
       const p = productos.find((x) => x.id === i.productoId);
@@ -85,7 +86,7 @@ export async function crearSolicitudProducto(d: DatosCliente & { items: { produc
         nombreCompleto: d.nombreCompleto,
         telefono: d.telefono,
         email: d.email,
-        numeroOperacion: d.numeroOperacion,
+        numeroOperacion: opNormalizado,
         comprobanteUrl: d.comprobanteUrl,
         total: totalCalculado,
         estado: "PENDIENTE",
@@ -126,6 +127,13 @@ export async function aprobarSolicitudMembresia(id: number, username: string) {
   const sol = await prisma.solicitudMembresia.findUnique({ where: { id } });
   if (!sol) fail("Solicitud no encontrada.");
   if (sol.estado !== "PENDIENTE") fail("La solicitud ya no se encuentra pendiente.");
+
+  // Validación antifraude al momento de aprobar
+  await validarOperacionUnica(prisma, {
+    numeroOperacion: sol.numeroOperacion,
+    metodoPago: "TRANSFERENCIA",
+    excluirSolicitudMembresiaId: sol.id,
+  });
 
   let socio = await prisma.socio.findFirst({ where: { dni: sol.dni } });
   // Un socio nuevo o reactivado cuenta para el límite del plan
@@ -184,16 +192,25 @@ export async function aprobarSolicitudProducto(id: number, username: string) {
 
     let ventaId = sol.ventaId;
     if (!ventaId) {
+      // Validación antifraude al momento de aprobar
+      await validarOperacionUnica(tx, {
+        numeroOperacion: sol.numeroOperacion,
+        metodoPago: "YAPE_PLIN",
+        excluirSolicitudProductoId: sol.id,
+      });
+
       const socio = await tx.socio.findFirst({ where: { dni: sol.dni }, select: { id: true } });
       const venta = await registrarVenta(tx, {
         socioId: socio?.id ?? null,
-        pagos: [{ metodoPago: "YAPE_PLIN", monto: num(sol.total) }],
+        pagos: [{ metodoPago: "YAPE_PLIN", monto: num(sol.total), numeroOperacion: sol.numeroOperacion }],
         detalles: sol.items.map((i) => ({ productoId: i.productoId, cantidad: i.cantidad, precioUnitario: num(i.precioUnitario) })),
         tipoComprobante: "NOTA_VENTA",
         clienteNombre: sol.nombreCompleto,
         clienteDocumento: sol.dni,
         descontarStock: false, // ya reservado al crear la solicitud
         username,
+        numeroOperacion: sol.numeroOperacion,
+        excluirSolicitudProductoId: sol.id,
       });
       ventaId = venta.id;
     }

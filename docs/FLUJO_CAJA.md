@@ -276,3 +276,31 @@ En la pestaña **Historial de cierres** (`/caja`):
 | `caja:operar` | Operar caja | Abrir caja, cerrar caja, registrar egresos, solicitar retiros de fondos y extornar ventas del turno. |
 | `ROL_ADMIN` | Administrador | Ver los saldos esperados en vivo (sin bloqueo ciego), autorizar retiros con PIN, forzar cierres de contingencia y autorizar extornos de turnos pasados. |
 
+---
+
+## 7. Validación Antifraude de Vouchers y N° de Operación
+
+Para erradicar la reutilización de capturas o vouchers bancarios (fraude recurrente en cobros por **Yape**, **Plin** y **Transferencia** tanto en el POS presencial como en los pedidos web):
+
+### 1. Normalización Estricta
+- Todo número de operación se procesa con `normalizarNumeroOperacion`:
+  $$\text{normalizado} = \text{op}.\text{replace}(/\backslash s+/g, "").\text{trim}().\text{toUpperCase}()$$
+- Se eliminan espacios intermedios, sangrías y se estandariza a mayúsculas para evitar evasiones como `"12 34 56"` frente a `"123456"`.
+
+### 2. Obligatoriedad Incondicional
+- Si el método de pago seleccionado es `YAPE_PLIN` o `TRANSFERENCIA`:
+  - **POS**: El cajero debe ingresar obligatoriamente el N° de Operación en el formulario de cobro antes de poder confirmar la venta.
+  - **Catálogo Web**: El cliente debe ingresar obligatoriamente su N° de Operación en las solicitudes de productos o suscripciones online.
+  - **Suscripciones**: Al cobrar cuotas o pagos iniciales por transferencia o billetera digital.
+
+### 3. Ventana de Detección de Duplicados (30 Días por Empresa)
+Antes de guardar la venta o aprobar la solicitud, la función `validarOperacionUnica` consulta de forma atómica dentro de la transacción:
+1. **`Venta` / `PagoVenta`**: Si existe una venta activa (`activo: true`) en los últimos 30 días para la misma `empresaId` con dicho número de operación y método de pago.
+2. **`SolicitudProducto`**: Si existe un pedido web en estado `PENDIENTE`, `APROBADA` o `ENTREGADO` en los últimos 30 días con dicho número.
+3. **`SolicitudMembresia`**: Si existe una solicitud en estado `PENDIENTE` o `APROBADA` en los últimos 30 días con dicho número.
+
+### 4. Mensajes de Error Descriptivos
+Si se detecta un duplicado, el sistema bloquea inmediatamente la transacción y muestra el comprobante o solicitud previo con su fecha de registro:
+- *Ejemplo en POS*: `El N° de operación "98765432" (Yape / Plin) ya fue registrado el 05 nov 2026, 04:30 p.m. en el comprobante Boleta B001-142. No se permite reutilizar vouchers de pago.`
+- *Ejemplo en Web*: `El N° de operación "98765432" ya fue registrado el 05 nov 2026, 02:15 p.m. en la solicitud de productos SOL-12 (aprobada). No se permite reutilizar vouchers de pago.`
+

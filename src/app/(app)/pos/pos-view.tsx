@@ -126,7 +126,10 @@ export function PosView({
     return () => window.removeEventListener("keydown", onKey);
   }, [canCheckout, checkoutOpen]);
 
-  function confirmar(pagos: { metodoPago: MetodoPagoT; monto: number }[], comp: ComprobanteValue) {
+  function confirmar(
+    pagos: { metodoPago: MetodoPagoT; monto: number; numeroOperacion?: string }[],
+    comp: ComprobanteValue,
+  ) {
     exec(
       () =>
         registrarVentaPOS({

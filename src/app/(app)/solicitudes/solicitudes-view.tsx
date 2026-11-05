@@ -147,7 +147,7 @@ export function SolicitudesView({
         : accion === "aprobar"
           ? () => aprobarProducto(row.id)
           : accion === "rechazar"
-            ? () => rechazarProducto(row.id, motivoRechazo)
+            ? () => rechazarProducto(row.id, motivoRechazo || "")
             : () => entregarProducto(row.id);
     const success =
       accion === "aprobar"

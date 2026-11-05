@@ -60,6 +60,7 @@ export async function registrarPago(
     clienteNombre?: string | null;
     clienteDocumento?: string | null;
     username: string;
+    numeroOperacion?: string | null;
   },
 ) {
   const sus = await tx.suscripcion.findUnique({
@@ -91,12 +92,13 @@ export async function registrarPago(
   const prod = await productoMembresia(tx);
   const venta = await registrarVenta(tx, {
     socioId: sus.socioId,
-    pagos: [{ metodoPago: input.metodoPago, monto }],
+    pagos: [{ metodoPago: input.metodoPago, monto, numeroOperacion: input.numeroOperacion }],
     detalles: [{ productoId: prod.id, cantidad: 1, precioUnitario: monto }],
     tipoComprobante: input.tipoComprobante ?? "NOTA_VENTA",
     clienteNombre: input.clienteNombre?.trim() || sus.socio.nombreCompleto,
     clienteDocumento: input.clienteDocumento?.trim() || sus.socio.dni,
     username: input.username,
+    numeroOperacion: input.numeroOperacion,
   });
 
   return tx.pago.create({
@@ -185,12 +187,13 @@ export async function crearSuscripcion(input: NuevaSuscripcion) {
         const prod = await productoMembresia(tx);
         const venta = await registrarVenta(tx, {
           socioId: socio.id,
-          pagos: [{ metodoPago: input.metodoPago, monto: montoPago }],
+          pagos: [{ metodoPago: input.metodoPago, monto: montoPago, numeroOperacion: input.numeroOperacion }],
           detalles: [{ productoId: prod.id, cantidad: 1, precioUnitario: montoPago }],
           tipoComprobante: input.tipoComprobante,
           clienteNombre: input.clienteNombre?.trim() || socio.nombreCompleto,
           clienteDocumento: input.clienteDocumento?.trim() || socio.dni,
           username: input.username,
+          numeroOperacion: input.numeroOperacion,
         });
         await tx.pago.create({
           data: { empresaId: await empresaActual(),
@@ -239,6 +242,7 @@ export async function cobrarCuota(input: {
   clienteNombre?: string | null;
   clienteDocumento?: string | null;
   username: string;
+  numeroOperacion?: string | null;
 }) {
   const pago = await prisma.$transaction((tx) => registrarPago(tx, input), { timeout: 20_000 });
   if (pago.ventaId && input.tipoComprobante !== "NOTA_VENTA") {

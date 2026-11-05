@@ -16,7 +16,7 @@ const METODO_ICON: Record<MetodoPagoT, React.ElementType> = {
   YAPE_PLIN: Smartphone,
 };
 
-type PagoRow = { metodoPago: MetodoPagoT; monto: string };
+type PagoRow = { metodoPago: MetodoPagoT; monto: string; numeroOperacion: string };
 
 const toNum = (s: string) => {
   const n = Number(s.replace(",", "."));
@@ -31,7 +31,10 @@ type CheckoutProps = {
   comprobante: ComprobanteValue;
   onComprobanteChange: (v: ComprobanteValue) => void;
   pending: boolean;
-  onConfirm: (pagos: { metodoPago: MetodoPagoT; monto: number }[], comprobante: ComprobanteValue) => void;
+  onConfirm: (
+    pagos: { metodoPago: MetodoPagoT; monto: number; numeroOperacion?: string }[],
+    comprobante: ComprobanteValue,
+  ) => void;
 };
 
 export function CheckoutDialog(props: CheckoutProps) {
@@ -47,7 +50,9 @@ export function CheckoutDialog(props: CheckoutProps) {
 }
 
 function CheckoutForm({ onOpenChange, total, unidades, comprobante, onComprobanteChange, pending, onConfirm }: CheckoutProps) {
-  const [pagos, setPagos] = React.useState<PagoRow[]>(() => [{ metodoPago: "EFECTIVO", monto: total.toFixed(2) }]);
+  const [pagos, setPagos] = React.useState<PagoRow[]>(() => [
+    { metodoPago: "EFECTIVO", monto: total.toFixed(2), numeroOperacion: "" },
+  ]);
   const [recibido, setRecibido] = React.useState("");
 
   const pagado = round2(pagos.reduce((a, p) => a + toNum(p.monto), 0));
@@ -59,7 +64,15 @@ function CheckoutForm({ onOpenChange, total, unidades, comprobante, onComprobant
   const recibidoNum = toNum(recibido);
   const vuelto = round2(recibidoNum - montoEfectivo);
 
-  const pagosValidos = pagos.length > 0 && pagos.every((p) => toNum(p.monto) > 0) && restante === 0;
+  const operacionesValidas = pagos.every((p) => {
+    if (p.metodoPago === "YAPE_PLIN" || p.metodoPago === "TRANSFERENCIA") {
+      return p.numeroOperacion.trim().length >= 4;
+    }
+    return true;
+  });
+
+  const pagosValidos =
+    pagos.length > 0 && pagos.every((p) => toNum(p.monto) > 0) && restante === 0 && operacionesValidas;
   const recibidoValido = !efectivo || !recibido || recibidoNum >= montoEfectivo;
   const valid = pagosValidos && recibidoValido && comprobanteValido(comprobante, total);
 
@@ -75,14 +88,21 @@ function CheckoutForm({ onOpenChange, total, unidades, comprobante, onComprobant
   function addMetodo() {
     const m = disponibles[0];
     if (!m || pagos.length >= 4) return;
-    setPagos((ps) => [...ps, { metodoPago: m, monto: restante > 0 ? restante.toFixed(2) : "" }]);
+    setPagos((ps) => [
+      ...ps,
+      { metodoPago: m, monto: restante > 0 ? restante.toFixed(2) : "", numeroOperacion: "" },
+    ]);
   }
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!valid || pending) return;
     onConfirm(
-      pagos.map((p) => ({ metodoPago: p.metodoPago, monto: round2(toNum(p.monto)) })),
+      pagos.map((p) => ({
+        metodoPago: p.metodoPago,
+        monto: round2(toNum(p.monto)),
+        numeroOperacion: p.numeroOperacion.trim() || undefined,
+      })),
       comprobante,
     );
   }
@@ -185,6 +205,26 @@ function CheckoutForm({ onOpenChange, total, unidades, comprobante, onComprobant
                         >
                           {vuelto < 0 ? `Falta ${formatMoney(-vuelto)}` : `Vuelto ${formatMoney(vuelto)}`}
                         </span>
+                      )}
+                    </div>
+                  )}
+
+                  {(p.metodoPago === "YAPE_PLIN" || p.metodoPago === "TRANSFERENCIA") && (
+                    <div className="flex flex-wrap items-center gap-2 pl-11">
+                      <span className="text-xs font-medium text-foreground">N° de Operación:</span>
+                      <div className="relative min-w-44 flex-1">
+                        <Input
+                          value={p.numeroOperacion}
+                          onChange={(e) => update(i, { numeroOperacion: e.target.value.replace(/\s+/g, "").toUpperCase() })}
+                          placeholder="Ej: 12345678"
+                          className="tabular h-8 text-xs font-mono uppercase"
+                          required
+                        />
+                      </div>
+                      {!p.numeroOperacion.trim() ? (
+                        <span className="text-xs font-medium text-destructive">Obligatorio</span>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">Voucher verificado al confirmar</span>
                       )}
                     </div>
                   )}

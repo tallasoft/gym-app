@@ -12,10 +12,11 @@ import { moverStock } from "@/server/inventario";
 import { empresaActual } from "@/lib/tenant";
 import { credencialesFacturacion } from "@/server/empresa";
 import { requerirModulo } from "@/server/requerir-modulo";
+import { validarOperacionUnica } from "@/server/antifraude";
 
 export type NuevaVenta = {
   socioId?: number | null;
-  pagos: { metodoPago: MetodoPagoT; monto: number }[];
+  pagos: { metodoPago: MetodoPagoT; monto: number; numeroOperacion?: string | null }[];
   detalles: { productoId: number; cantidad: number; precioUnitario?: number | null }[];
   tipoComprobante: TipoComprobanteT;
   clienteNombre?: string | null;
@@ -23,6 +24,10 @@ export type NuevaVenta = {
   /** false cuando el stock ya fue reservado (solicitudes del catálogo). */
   descontarStock?: boolean;
   username: string;
+  numeroOperacion?: string | null;
+  excluirSolicitudProductoId?: number;
+  excluirSolicitudMembresiaId?: number;
+  excluirVentaId?: number;
 };
 
 /**
@@ -69,11 +74,33 @@ export async function registrarVenta(tx: Tx, v: NuevaVenta) {
   const errorSunat = validarComprobante(v.tipoComprobante, v.clienteDocumento, v.clienteNombre, total);
   if (errorSunat) fail(errorSunat);
 
-  const totalEfectivo = round2(v.pagos.filter((p) => p.metodoPago === "EFECTIVO").reduce((a, p) => a + p.monto, 0));
+  const empresaId = await empresaActual();
+
+  // Validación antifraude de comprobantes / vouchers bancarios
+  const pagosValidados = await Promise.all(
+    v.pagos.map(async (p) => {
+      const op = p.numeroOperacion || v.numeroOperacion;
+      const opNormalizado = await validarOperacionUnica(tx, {
+        numeroOperacion: op,
+        metodoPago: p.metodoPago,
+        empresaId,
+        excluirVentaId: v.excluirVentaId,
+        excluirSolicitudProductoId: v.excluirSolicitudProductoId,
+        excluirSolicitudMembresiaId: v.excluirSolicitudMembresiaId,
+      });
+      return {
+        ...p,
+        numeroOperacion: opNormalizado || null,
+      };
+    }),
+  );
+
+  const totalEfectivo = round2(pagosValidados.filter((p) => p.metodoPago === "EFECTIVO").reduce((a, p) => a + p.monto, 0));
+  const principalOp = pagosValidados.find((p) => p.numeroOperacion)?.numeroOperacion ?? null;
 
   const venta = await tx.venta.create({
     data: {
-      empresaId: await empresaActual(),
+      empresaId,
       sesionId: sesion.id,
       socioId: v.socioId ?? null,
       fecha: nowLocal(),
@@ -83,6 +110,7 @@ export async function registrarVenta(tx: Tx, v: NuevaVenta) {
       tipoComprobante: v.tipoComprobante,
       clienteNombre: v.clienteNombre?.trim() || null,
       clienteDocumento: v.clienteDocumento?.trim() || null,
+      numeroOperacion: principalOp,
       creadoPor: v.username,
       fechaCreacion: nowLocal(),
       detalles: {
@@ -93,7 +121,13 @@ export async function registrarVenta(tx: Tx, v: NuevaVenta) {
           subtotal: l.subtotal,
         })),
       },
-      pagosVenta: { create: v.pagos.map((p) => ({ metodoPago: p.metodoPago, monto: round2(p.monto) })) },
+      pagosVenta: {
+        create: pagosValidados.map((p) => ({
+          metodoPago: p.metodoPago,
+          monto: round2(p.monto),
+          numeroOperacion: p.numeroOperacion,
+        })),
+      },
     },
   });
 
