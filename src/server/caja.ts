@@ -141,6 +141,7 @@ export async function abrirSesion(input: {
   montoInicial: number;
   turno: string;
   observaciones?: string | null;
+  pinAdmin?: string | null;
 }) {
   if (input.montoInicial < 0) fail("El monto inicial no puede ser negativo.");
   return prisma.$transaction(async (tx) => {
@@ -148,14 +149,44 @@ export async function abrirSesion(input: {
     if (abierta) {
       fail(`Ya hay una sesión abierta (turno ${abierta.turno}, aperturada por ${abierta.username}). Ciérrela antes de abrir otra.`);
     }
+
+    const ultimaCerrada = await tx.sesionCaja.findFirst({
+      where: { estado: { not: "ABIERTA" } },
+      orderBy: { cierreAt: "desc" },
+      select: { id: true, turno: true, username: true, fondoParaSiguiente: true, cierreAt: true },
+    });
+
+    let observacionesFinal = input.observaciones?.trim() || null;
+
+    if (ultimaCerrada && ultimaCerrada.fondoParaSiguiente !== null) {
+      const fondoEsperado = num(ultimaCerrada.fondoParaSiguiente);
+      const diferencia = round2(input.montoInicial - fondoEsperado);
+      if (diferencia !== 0) {
+        if (!input.observaciones?.trim()) {
+          fail(
+            `El monto inicial (S/ ${input.montoInicial.toFixed(2)}) no coincide con el fondo dejado por el turno anterior (S/ ${fondoEsperado.toFixed(2)}). Debe indicar obligatoriamente el motivo en observaciones.`
+          );
+        }
+        if (!input.pinAdmin?.trim()) {
+          fail(
+            `Discrepancia detectada con el fondo anterior (Esperado: S/ ${fondoEsperado.toFixed(2)}, Ingresado: S/ ${input.montoInicial.toFixed(2)}). Se requiere el PIN de Administrador para autorizar la apertura.`
+          );
+        }
+        const admin = await validarPinAdmin(input.pinAdmin, tx);
+        const difTexto = diferencia > 0 ? `+S/ ${diferencia.toFixed(2)}` : `-S/ ${Math.abs(diferencia).toFixed(2)}`;
+        observacionesFinal = `[DISCREPANCIA APERTURA: Esperado S/ ${fondoEsperado.toFixed(2)}, Declarado S/ ${input.montoInicial.toFixed(2)} (${difTexto}) | Admin: ${admin}]: ${input.observaciones.trim()}`;
+      }
+    }
+
     return tx.sesionCaja.create({
-      data: { empresaId: await empresaActual(),
+      data: {
+        empresaId: await empresaActual(),
         username: input.username,
         turno: input.turno?.trim() || "General",
         montoInicial: input.montoInicial,
         aperturaAt: nowLocal(),
         estado: "ABIERTA",
-        observaciones: input.observaciones || null,
+        observaciones: observacionesFinal,
       },
     });
   });

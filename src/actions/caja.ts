@@ -27,6 +27,7 @@ const abrirSchema = z.object({
   turno: z.string().trim().min(1, "Selecciona el turno").max(50),
   montoInicial: monto("El monto inicial no puede ser negativo"),
   observaciones: txt.pipe(z.string().max(500).nullable()),
+  pin: z.string().trim().optional().nullable(),
 });
 
 export async function abrirCaja(input: z.input<typeof abrirSchema>) {
@@ -38,6 +39,7 @@ export async function abrirCaja(input: z.input<typeof abrirSchema>) {
       turno: d.turno,
       montoInicial: round2(d.montoInicial),
       observaciones: d.observaciones,
+      pinAdmin: d.pin,
     });
     revalidar();
   });

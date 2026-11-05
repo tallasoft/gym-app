@@ -61,14 +61,20 @@ flowchart TD
 
 ## 3. Fases del Flujo de Trabajo
 
-### Fase 1: Apertura de Caja
+### Fase 1: Apertura de Caja y Control de Discrepancia
 * **Ruta en la app:** `/caja`
 * **Permiso requerido:** `caja:operar`
 * **Datos requeridos:**
   1. **Turno:** Se sugiere automáticamente según la hora local (`Mañana` antes de las 12:00, `Tarde` antes de las 18:00, `Noche` después de las 18:00).
   2. **Monto inicial en efectivo (S/):** El sencillo o fondo base para dar vuelto.
-  3. **Sugerencia inteligente:** El sistema consulta el último cierre registrado y muestra en pantalla el fondo dejado por el cajero anterior (`fondoParaSiguiente`) junto a su nombre.
-  4. **Observaciones:** Notas opcionales sobre el estado inicial del cajón.
+  3. **Control Antifraude de Fondo de Apertura (Validación contra Cierre Anterior):**
+     * Antes de crear la sesión, el sistema consulta el campo `fondoParaSiguiente` de la última sesión cerrada de la misma empresa.
+     * Si `montoInicial !== fondoParaSiguiente`:
+       * La interfaz alerta visualmente al cajero mostrando la diferencia exacta (`+S/ X` o `-S/ Y`).
+       * Se exige **obligatoriamente** el ingreso de un motivo en el campo `Observaciones`.
+       * Se exige **obligatoriamente la autorización con PIN de Administrador**.
+       * El sistema sella de forma inmutable una nota de auditoría: `[DISCREPANCIA APERTURA: Esperado S/ X, Declarado S/ Y (+/- dif) | Admin: <usuario>]: <motivo>`.
+  4. **Observaciones:** Notas sobre el estado inicial del cajón (obligatorias si hay discrepancia).
 
 ---
 

@@ -39,18 +39,38 @@ export function AbrirCajaCard({
   const [turno, setTurno] = React.useState<string>(turnoSugerido);
   const [monto, setMonto] = React.useState(fondoSugerido ? fondoSugerido.toFixed(2) : "0.00");
   const [obs, setObs] = React.useState("");
+  const [pin, setPin] = React.useState("");
   const { pending, exec } = useAction();
   const n = toNum(monto);
-  const valid = Number.isFinite(n) && n >= 0 && !!turno;
+
+  const fondoEsperado = round2(fondoSugerido ?? 0);
+  const hayDiscrepancia = !!ultimoCierre && Number.isFinite(n) && round2(n) !== fondoEsperado;
+  const dif = hayDiscrepancia ? round2(n - fondoEsperado) : 0;
+
+  const valid =
+    Number.isFinite(n) &&
+    n >= 0 &&
+    !!turno &&
+    (!hayDiscrepancia || (obs.trim().length >= 3 && pin.length >= 4));
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!valid) return;
+    exec(
+      () =>
+        abrirCaja({
+          turno,
+          montoInicial: round2(n),
+          observaciones: obs.trim() || null,
+          pin: hayDiscrepancia ? pin : null,
+        }),
+      { success: "Caja aperturada" }
+    );
+  }
 
   return (
     <Card className="mx-auto w-full max-w-xl">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (valid) exec(() => abrirCaja({ turno, montoInicial: round2(n), observaciones: obs || null }), { success: "Caja aperturada" });
-        }}
-      >
+      <form onSubmit={submit}>
         <CardHeader>
           <div className="flex items-start gap-3">
             <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -71,6 +91,30 @@ export function AbrirCajaCard({
               <span className="tabular font-semibold text-foreground">{formatMoney(fondoSugerido)}</span>
             </div>
           )}
+
+          {hayDiscrepancia && (
+            <div className="flex gap-2.5 rounded-lg border border-warning/50 bg-warning/10 p-3.5 text-xs text-warning">
+              <AlertTriangle className="size-4 shrink-0 mt-0.5 text-warning" />
+              <div className="space-y-1">
+                <p className="font-semibold text-foreground">
+                  Discrepancia detectada con el fondo del turno anterior
+                </p>
+                <p className="text-muted-foreground">
+                  El turno anterior ({ultimoCierre.turno} · {ultimoCierre.username}) dejó un fondo de{" "}
+                  <strong className="text-foreground">{formatMoney(fondoEsperado)}</strong>, pero estás declarando{" "}
+                  <strong className="text-foreground">{formatMoney(n)}</strong>.
+                  {" "}Diferencia:{" "}
+                  <span className={cn("tabular font-bold", dif < 0 ? "text-destructive" : "text-success")}>
+                    {dif > 0 ? "+" : ""}{formatMoney(dif)}
+                  </span>.
+                </p>
+                <p className="text-foreground font-medium pt-0.5">
+                  Debes indicar obligatoriamente el motivo en observaciones y solicitar autorización con PIN de Administrador.
+                </p>
+              </div>
+            </div>
+          )}
+
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Turno" required>
               <NativeSelect value={turno} onChange={(e) => setTurno(e.target.value)}>
@@ -81,24 +125,61 @@ export function AbrirCajaCard({
                 ))}
               </NativeSelect>
             </Field>
-            <Field label="Monto inicial (S/)" required hint="Efectivo con el que inicia la caja.">
+            <Field label="Monto inicial (S/)" required hint="Efectivo físico con el que inicia la caja.">
               <Input
                 inputMode="decimal"
                 value={monto}
                 onChange={(e) => setMonto(money(e.target.value))}
                 onFocus={(e) => e.target.select()}
-                className="tabular text-right"
+                className={cn("tabular text-right", hayDiscrepancia && "border-warning text-warning font-bold")}
                 autoFocus
               />
             </Field>
           </div>
-          <Field label="Observaciones">
-            <Textarea value={obs} onChange={(e) => setObs(e.target.value)} rows={2} maxLength={500} placeholder="Opcional" />
+
+          <Field
+            label="Observaciones"
+            required={hayDiscrepancia}
+            hint={
+              hayDiscrepancia
+                ? "Obligatorio: Explica por qué el monto inicial no coincide con el fondo dejado por el turno anterior."
+                : "Notas opcionales del inicio de turno."
+            }
+          >
+            <Textarea
+              value={obs}
+              onChange={(e) => setObs(e.target.value)}
+              rows={2}
+              maxLength={500}
+              placeholder={
+                hayDiscrepancia
+                  ? "Ej. Faltante en efectivo recibido del turno anterior / Billetes desgastados no recibidos..."
+                  : "Opcional"
+              }
+            />
           </Field>
+
+          {hayDiscrepancia && (
+            <Field
+              label="PIN de Administrador"
+              required
+              hint="Un administrador debe validar la apertura con discrepancia de fondo."
+            >
+              <Input
+                type="password"
+                inputMode="numeric"
+                maxLength={6}
+                value={pin}
+                onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+                className="font-mono tracking-[0.4em]"
+                placeholder="••••"
+              />
+            </Field>
+          )}
         </CardContent>
         <CardFooter className="justify-end">
           <Button type="submit" disabled={!valid} loading={pending}>
-            <LockOpen /> Abrir caja
+            <LockOpen /> {hayDiscrepancia ? "Autorizar y abrir caja" : "Abrir caja"}
           </Button>
         </CardFooter>
       </form>
