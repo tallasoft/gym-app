@@ -381,6 +381,14 @@ export function VentasView({
                       <span>Se cancelará la membresía del socio.</span>
                     </p>
                   )}
+                  {anulando.tipoComprobante !== "NOTA_VENTA" && anulando.serie && (
+                    <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 p-2.5 text-sky-600 dark:text-sky-400 flex items-start gap-2">
+                      <FileText className="size-4 shrink-0 mt-0.5" />
+                      <div>
+                        <strong>Facturación Electrónica SUNAT:</strong> Se emitirá una <strong>Nota de Crédito Electrónica</strong> (tipo 01 - Anulación de la operación). Solo si SUNAT aprueba la anulación se ejecutará el extorno en caja y la devolución de stock.
+                      </div>
+                    </div>
+                  )}
                   <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-2.5 text-destructive flex items-start gap-2">
                     <Lock className="size-4 shrink-0 mt-0.5" />
                     <div>

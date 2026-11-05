@@ -304,3 +304,46 @@ Si se detecta un duplicado, el sistema bloquea inmediatamente la transacción y 
 - *Ejemplo en POS*: `El N° de operación "98765432" (Yape / Plin) ya fue registrado el 05 nov 2026, 04:30 p.m. en el comprobante Boleta B001-142. No se permite reutilizar vouchers de pago.`
 - *Ejemplo en Web*: `El N° de operación "98765432" ya fue registrado el 05 nov 2026, 02:15 p.m. en la solicitud de productos SOL-12 (aprobada). No se permite reutilizar vouchers de pago.`
 
+---
+
+## 8. Extornos y Anulaciones con Facturación Electrónica SUNAT
+
+Para mantener la consistencia legal y tributaria ante la SUNAT y evitar discrepancias entre el cajón de efectivo, el inventario físico y la declaración fiscal:
+
+```mermaid
+flowchart TD
+    A["Solicitud de Anulación / Extorno"] --> B{"Tipo de Comprobante"}
+    B -->|"NOTA_VENTA (Interno)"| C["Validar PIN Admin"]
+    C --> D["Transacción BD: Reposición Stock + Egreso en Caja si aplica + LogAnulacion"]
+    
+    B -->|"BOLETA o FACTURA (Fiscal)"| E{"¿Declarada con Serie/Correlativo?"}
+    E -->|No / Sin numerar| C
+    E -->|Sí| F["Invocar Facturador SUNAT (anularComprobanteSunat)"]
+    
+    F --> G{"¿Respuesta Exitosa del Facturador?"}
+    G -->|"No / Error / Rechazo"| H["ABORTAR: Venta permanece activa, NO se modifica caja ni inventario"]
+    G -->|"Sí (ACEPTADO / EN_COLA)"| I["Guardar estado tributario (NOTA_CREDITO_EMITIDA / ANULADO_SUNAT) + XML/CDR"]
+    I --> J["Transacción BD: Ejecutar Extorno en SesionCaja + Reponer Stock + LogAnulacion"]
+```
+
+### Reglas del Flujo Tributario:
+1. **Comprobante Interno (`NOTA_VENTA`)**:
+   - Procede directamente con la anulación local dentro de `prisma.$transaction`.
+   - Se valida el PIN de Administrador de forma obligatoria.
+   - Se repone el stock físico en inventario (`moverStock` tipo `ENTRADA`).
+   - Si la venta pertenecía a una caja anterior cerrada y tuvo efectivo, se genera un `EGRESO` de devolución en la caja activa actual.
+   - Se cancela la membresía asociada si la venta correspondió al cobro de un plan.
+   - Se guarda el evento inmutable en `LogAnulacion`.
+
+2. **Comprobante Fiscal Declarado (`BOLETA` o `FACTURA`)**:
+   - **Prohibición de Anulación Simple**: Si el comprobante cuenta con serie y correlativo fiscal declarado ante SUNAT, el sistema **no permite** un simple cambio a `activo = false`.
+   - **Invocación al Facturador Electrónico**:
+     - Se genera una **Nota de Crédito Electrónica** (tipo de documento `07`, tipo de nota `01` *"Anulación de la operación"* con serie `FC01` para Facturas y `BC01` para Boletas) o Comunicación de Baja.
+     - Se envía el documento afectado (`numDocAfectado: ${serie}-${correlativo}`) y motivo a la API de facturación.
+   - **Condición Estricta de Éxito**:
+     - **Si el facturador o SUNAT falla o rechaza**: Se detiene la operación lanzando una excepción descriptiva. La venta permanece válida y no se altera el dinero de caja ni el stock de inventario.
+     - **Si el facturador confirma la recepción exitosa**:
+       - Se actualiza `estadoSunat` a `NOTA_CREDITO_EMITIDA` (o `ANULADO_SUNAT`).
+       - Se guardan los enlaces inmutables al XML firmado (`enlaceXmlFirmado`), XML sin firmar (`enlaceXmlSinFirmar`), PDF y la constancia de recepción CDR (`enlaceCdr`).
+       - Se ejecuta en la base de datos el extorno financiero en `SesionCaja`, la reposición de inventario y el registro de auditoría en `LogAnulacion`.
+

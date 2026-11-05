@@ -741,6 +741,7 @@ model Venta {
   enlacePdfA4        String?         @map("enlace_pdf_a4") @db.VarChar(500)
   enlaceXmlSinFirmar String?         @map("enlace_xml_sin_firmar") @db.VarChar(500)
   enlaceXmlFirmado   String?         @map("enlace_xml_firmado") @db.VarChar(500)
+  enlaceCdr          String?         @map("enlace_cdr") @db.VarChar(500)
   activo             Boolean         @default(true)
   motivoAnulacion    String?         @map("motivo_anulacion") @db.VarChar(255)
   anuladoPor         String?         @map("anulado_por") @db.VarChar(100)
@@ -866,6 +867,9 @@ model LogAnulacion {
   motivo                String   @db.VarChar(500)
   anuladoPor            String   @map("anulado_por") @db.VarChar(100)
   montoDevueltoEfectivo Decimal  @default(0) @map("monto_devuelto_efectivo") @db.Decimal(10, 2)
+  estadoSunat           String?  @map("estado_sunat") @db.VarChar(50)
+  enlaceXmlFirmado      String?  @map("enlace_xml_firmado") @db.VarChar(500)
+  enlaceCdr             String?  @map("enlace_cdr") @db.VarChar(500)
   fecha                 DateTime @default(now()) @db.Timestamp(6)
 
   venta   Venta       @relation(fields: [ventaId], references: [id])

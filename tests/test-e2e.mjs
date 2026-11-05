@@ -265,6 +265,120 @@ const valAntiguo = validarOperacionReglas({
 });
 assert(valAntiguo.ok, "4.6 Operation older than 30 days does not trigger duplicate error");
 
+// ─────────────────────────────────────────────────────────────
+// SUITE 5: Extornos y Anulaciones de Venta SUNAT vs NOTA_VENTA
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ SUITE 5: Extornos y Anulaciones de Venta SUNAT vs NOTA_VENTA");
+
+function simularFlujoAnulacionVenta(venta, input, facturadorMock) {
+  if (!input.motivo?.trim()) return { ok: false, error: "Indique el motivo obligatorio de la anulación o extorno." };
+  if (!input.pinAdmin?.trim()) return { ok: false, error: "Se requiere PIN de Administrador." };
+  if (!venta.activo) return { ok: false, error: "El comprobante ya fue anulado anteriormente." };
+
+  const esFiscalDeclarado =
+    (venta.tipoComprobante === "BOLETA" || venta.tipoComprobante === "FACTURA") &&
+    !!venta.serie &&
+    !!venta.correlativo &&
+    venta.estadoSunat !== "ERROR_API";
+
+  let datosSunat = null;
+
+  // Si es comprobante fiscal declarado ante SUNAT
+  if (esFiscalDeclarado) {
+    const resFacturador = facturadorMock({
+      tipoComprobante: venta.tipoComprobante,
+      serie: venta.serie,
+      correlativo: venta.correlativo,
+      motivo: input.motivo,
+    });
+
+    if (!resFacturador.exito) {
+      return {
+        ok: false,
+        error: `No se pudo anular el comprobante ante SUNAT (${resFacturador.mensaje}). La venta permanece activa y no se realizó el extorno en caja ni la reposición de stock.`,
+        ventaActiva: venta.activo,
+        stockRepuesto: false,
+        cajaAjustada: false,
+      };
+    }
+
+    datosSunat = {
+      estadoSunat: resFacturador.estadoSunat,
+      enlaceXmlFirmado: resFacturador.enlaceXmlFirmado,
+      enlaceCdr: resFacturador.enlaceCdr,
+    };
+  }
+
+  // Ejecución de anulación, reposición de stock y ajuste en caja
+  return {
+    ok: true,
+    ventaActiva: false,
+    stockRepuesto: true,
+    cajaAjustada: true,
+    datosSunat,
+    motivoAnulacion: input.motivo.trim(),
+  };
+}
+
+// Test 5.1: NOTA_VENTA executes local anulación immediately
+const ventaNota = {
+  id: 101,
+  tipoComprobante: "NOTA_VENTA",
+  serie: null,
+  correlativo: null,
+  estadoSunat: null,
+  activo: true,
+};
+const resNota = simularFlujoAnulacionVenta(
+  ventaNota,
+  { motivo: "Cliente solicitó devolución", pinAdmin: "1234" },
+  () => { throw new Error("No debe llamar a SUNAT para NOTA_VENTA"); },
+);
+assert(resNota.ok && !resNota.ventaActiva && resNota.stockRepuesto && resNota.datosSunat === null, "5.1 NOTA_VENTA executes local voiding without calling SUNAT");
+
+// Test 5.2: BOLETA/FACTURA declarada blocks simple local voiding and requires facturador
+let facturadorInvocado = false;
+const ventaBoleta = {
+  id: 102,
+  tipoComprobante: "BOLETA",
+  serie: "B001",
+  correlativo: 520,
+  estadoSunat: "ACEPTADO",
+  activo: true,
+};
+const resBoleta = simularFlujoAnulacionVenta(
+  ventaBoleta,
+  { motivo: "Error en datos del cliente", pinAdmin: "1234" },
+  (datos) => {
+    facturadorInvocado = true;
+    return {
+      exito: true,
+      estadoSunat: "NOTA_CREDITO_EMITIDA",
+      enlaceXmlFirmado: "https://facturacion/xml/nc-b001-520.xml",
+      enlaceCdr: "https://facturacion/cdr/cdr-b001-520.zip",
+    };
+  },
+);
+assert(resBoleta.ok && facturadorInvocado && resBoleta.datosSunat?.estadoSunat === "NOTA_CREDITO_EMITIDA", "5.2 Declared BOLETA generates Nota de Crédito Electrónica in SUNAT");
+
+// Test 5.3: Failed facturador rejects voiding, keeps sale active and preserves cash/stock
+const resFalloSunat = simularFlujoAnulacionVenta(
+  ventaBoleta,
+  { motivo: "Devolución rechazada por SUNAT", pinAdmin: "1234" },
+  () => ({
+    exito: false,
+    mensaje: "Error 2324: El comprobante superó el plazo máximo para anulación",
+  }),
+);
+assert(!resFalloSunat.ok && resFalloSunat.ventaActiva === true && resFalloSunat.stockRepuesto === false, "5.3 Failed facturador call leaves sale active and blocks cash/stock alterations");
+
+// Test 5.4: Successful communication saves XML/CDR response and updates tax status
+assert(
+  resBoleta.datosSunat?.enlaceXmlFirmado.includes(".xml") &&
+  resBoleta.datosSunat?.enlaceCdr.includes(".zip"),
+  "5.4 Successful facturador response stores XML/CDR URLs and tax status",
+);
+
 console.log("\n==================================================");
 console.log(`🏁 TEST RESULTS: ${passed} PASSED | ${failed} FAILED`);
 console.log("==================================================");

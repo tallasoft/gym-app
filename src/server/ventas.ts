@@ -5,7 +5,7 @@ import { nowLocal } from "@/lib/dates";
 import { formatMoney, round2 } from "@/lib/utils";
 import { num } from "@/lib/serialize";
 import { validarComprobante } from "@/lib/sunat";
-import { enviarComprobanteSunat } from "@/lib/integrations/facturacion";
+import { anularComprobanteSunat, enviarComprobanteSunat } from "@/lib/integrations/facturacion";
 import type { MetodoPagoT, TipoComprobanteT } from "@/lib/constants";
 import { construirResumen, esProductoMembresia, requireSesionActiva, validarPinAdmin } from "@/server/caja";
 import { moverStock } from "@/server/inventario";
@@ -237,39 +237,110 @@ export async function anularVenta(input: {
   motivo: string;
   pinAdmin?: string | null;
   username: string;
+  metodoSunat?: "NOTA_CREDITO" | "COMUNICACION_BAJA";
 }) {
   if (!input.motivo?.trim()) fail("Indique el motivo obligatorio de la anulación o extorno.");
   if (!input.pinAdmin?.trim()) {
     fail("Se requiere obligatoriamente el PIN de Administrador para anular o extornar cualquier venta.");
   }
 
+  // 1. Obtener la venta para verificar tipo de comprobante y estado fiscal
+  const venta = await prisma.venta.findUnique({
+    where: { id: input.ventaId },
+    include: {
+      detalles: { include: { producto: true } },
+      pago: true,
+      pagosVenta: true,
+      socio: true,
+    },
+  });
+  if (!venta) fail("Venta no encontrada.");
+  if (!venta.activo) fail("El comprobante ya fue anulado anteriormente.");
+
+  const sesion = await requireSesionActiva(prisma);
+  const autorizadoPor = await validarPinAdmin(input.pinAdmin, prisma);
+
+  const esFiscalDeclarado =
+    (venta.tipoComprobante === "BOLETA" || venta.tipoComprobante === "FACTURA") &&
+    !!venta.serie &&
+    !!venta.correlativo &&
+    venta.estadoSunat !== "ERROR_API";
+
+  let datosSunatAnulacion: {
+    estadoSunat: string;
+    codigoHash: string | null;
+    enlacePdfTicket: string | null;
+    enlacePdfA4: string | null;
+    enlaceXmlSinFirmar: string | null;
+    enlaceXmlFirmado: string | null;
+    enlaceCdr: string | null;
+  } | null = null;
+
+  // 2. Si es BOLETA o FACTURA declarada ante SUNAT:
+  // Se prohíbe anulación simple en base de datos. Se invoca obligatoriamente al facturador electrónico.
+  if (esFiscalDeclarado) {
+    const cred = await credencialesFacturacion();
+    const docCliente = venta.clienteDocumento || (venta.socio ? (venta.tipoComprobante === "FACTURA" ? venta.socio.ruc : venta.socio.dni) : "") || "";
+    const nomCliente = venta.clienteNombre || (venta.socio ? (venta.tipoComprobante === "FACTURA" ? venta.socio.razonSocial : venta.socio.nombreCompleto) : "") || "";
+
+    const resSunat = await anularComprobanteSunat(
+      {
+        fecha: venta.fecha,
+        tipoComprobante: venta.tipoComprobante as "BOLETA" | "FACTURA",
+        serie: venta.serie!,
+        correlativo: venta.correlativo!,
+        documento: docCliente,
+        nombre: nomCliente,
+        motivo: input.motivo.trim(),
+        total: num(venta.total),
+        detalles: venta.detalles.map((d) => ({
+          cantidad: d.cantidad,
+          precioUnitario: num(d.precioUnitario),
+          subtotal: num(d.subtotal),
+          productoId: d.productoId,
+          productoNombre: d.producto.nombre,
+        })),
+      },
+      cred,
+      input.metodoSunat ?? "NOTA_CREDITO",
+    );
+
+    // Solo si la respuesta del facturador es exitosa (o queda en cola asegurada), se permite continuar.
+    if (!resSunat.exito) {
+      fail(
+        `No se pudo anular el comprobante ante SUNAT (${resSunat.mensaje || resSunat.estadoSunat}). La venta permanece activa y no se realizó el extorno en caja ni la reposición de stock.`,
+      );
+    }
+
+    datosSunatAnulacion = {
+      estadoSunat: resSunat.estadoSunat,
+      codigoHash: resSunat.codigoHash || venta.codigoHash,
+      enlacePdfTicket: resSunat.enlacePdfTicket || venta.enlacePdfTicket,
+      enlacePdfA4: resSunat.enlacePdfA4 || venta.enlacePdfA4,
+      enlaceXmlSinFirmar: resSunat.enlaceXmlSinFirmar || venta.enlaceXmlSinFirmar,
+      enlaceXmlFirmado: resSunat.enlaceXmlFirmado || venta.enlaceXmlFirmado,
+      enlaceCdr: resSunat.enlaceCdr || venta.enlaceCdr,
+    };
+  }
+
+  // 3. Ejecución atómica del extorno: caja, reposición de inventario y estado inmutable
   return prisma.$transaction(async (tx) => {
-    const sesion = await requireSesionActiva(tx);
-    const autorizadoPor = await validarPinAdmin(input.pinAdmin, tx);
-
-    const venta = await tx.venta.findUnique({
-      where: { id: input.ventaId },
-      include: { detalles: { include: { producto: true } }, pago: true, pagosVenta: true },
-    });
-    if (!venta) fail("Venta no encontrada.");
-    if (!venta.activo) fail("El comprobante ya fue anulado anteriormente.");
-
     // ¿Pertenece a una sesión de caja anterior que ya cerró?
     const esDeCajaCerrada = venta.sesionId !== sesion.id;
 
-    // 1. Reposición de stock físico
+    // 3.1 Reposición de stock físico
     for (const d of venta.detalles) {
       if (esProductoMembresia(d.producto.nombre)) continue;
       await moverStock(tx, {
         productoId: d.productoId,
         tipo: "ENTRADA",
         cantidad: d.cantidad,
-        motivo: `Extorno / Anulación Venta #${venta.id}`,
+        motivo: `Extorno / Anulación ${venta.tipoComprobante} #${venta.id}${datosSunatAnulacion ? ` (${datosSunatAnulacion.estadoSunat})` : ""}`,
         referencia: `Venta #${venta.id}`,
       });
     }
 
-    // 2. Si es de una caja anterior y hubo dinero en efectivo, el cajero de hoy está
+    // 3.2 Si es de una caja anterior y hubo dinero en efectivo, el cajero de hoy está
     // entregando efectivo de la caja activa. Se genera un egreso para descontar del saldo esperado.
     const efectivoDevuelto = num(venta.totalEfectivo);
     if (esDeCajaCerrada && efectivoDevuelto > 0) {
@@ -285,7 +356,7 @@ export async function anularVenta(input: {
           empresaId: await empresaActual(),
           sesionId: sesion.id,
           tipo: "EGRESO",
-          descripcion: `Extorno Venta #${venta.id} (Caja anterior): ${input.motivo.trim()}`,
+          descripcion: `Extorno Venta #${venta.id} (Caja anterior${datosSunatAnulacion ? ` - SUNAT ${datosSunatAnulacion.estadoSunat}` : ""}): ${input.motivo.trim()}`,
           monto: efectivoDevuelto,
           username: input.username,
           autorizadoPor,
@@ -294,7 +365,7 @@ export async function anularVenta(input: {
       });
     }
 
-    // 3. Marcar venta inactiva
+    // 3.3 Marcar venta inactiva guardando el estado tributario y enlaces XML/CDR
     const updated = await tx.venta.update({
       where: { id: venta.id },
       data: {
@@ -304,15 +375,26 @@ export async function anularVenta(input: {
         anuladoAt: nowLocal(),
         modificadoPor: input.username,
         fechaModificacion: nowLocal(),
+        ...(datosSunatAnulacion
+          ? {
+              estadoSunat: datosSunatAnulacion.estadoSunat,
+              codigoHash: datosSunatAnulacion.codigoHash,
+              enlacePdfTicket: datosSunatAnulacion.enlacePdfTicket,
+              enlacePdfA4: datosSunatAnulacion.enlacePdfA4,
+              enlaceXmlSinFirmar: datosSunatAnulacion.enlaceXmlSinFirmar,
+              enlaceXmlFirmado: datosSunatAnulacion.enlaceXmlFirmado,
+              enlaceCdr: datosSunatAnulacion.enlaceCdr,
+            }
+          : {}),
       },
     });
 
-    // 4. Si la venta cobró una membresía, desactivar la suscripción asociada
+    // 3.4 Si la venta cobró una membresía, desactivar la suscripción asociada
     if (venta.pago) {
       await tx.suscripcion.update({ where: { id: venta.pago.suscripcionId }, data: { activo: false } });
     }
 
-    // 5. Auditoría inmutable
+    // 3.5 Auditoría inmutable de anulación
     await tx.logAnulacion.create({
       data: {
         empresaId: await empresaActual(),
@@ -321,6 +403,9 @@ export async function anularVenta(input: {
         motivo: input.motivo.trim(),
         anuladoPor: autorizadoPor,
         montoDevueltoEfectivo: venta.totalEfectivo,
+        estadoSunat: datosSunatAnulacion?.estadoSunat ?? null,
+        enlaceXmlFirmado: datosSunatAnulacion?.enlaceXmlFirmado ?? null,
+        enlaceCdr: datosSunatAnulacion?.enlaceCdr ?? null,
         fecha: nowLocal(),
       },
     });

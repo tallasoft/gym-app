@@ -18,6 +18,7 @@ export function VentaDetailSheet({ venta, onOpenChange }: { venta: VentaRow | nu
         { href: venta.enlacePdfA4, label: "PDF A4", icon: FileText },
         { href: venta.enlaceXmlFirmado, label: "XML firmado", icon: FileCode2 },
         { href: venta.enlaceXmlSinFirmar, label: "XML sin firmar", icon: FileCode2 },
+        { href: venta.enlaceCdr, label: "CDR (Constancia SUNAT)", icon: FileCode2 },
       ].filter((l): l is { href: string; label: string; icon: typeof FileText } => !!l.href)
     : [];
 

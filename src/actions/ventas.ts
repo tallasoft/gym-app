@@ -107,13 +107,20 @@ const anularSchema = z.object({
   ventaId: id,
   motivo: z.string().trim().min(3, "Indica el motivo de la anulación o extorno."),
   pin: z.string().trim().min(4, "Ingresa el PIN de administrador"),
+  metodoSunat: z.enum(["NOTA_CREDITO", "COMUNICACION_BAJA"]).optional(),
 });
 
 export async function anular(input: z.input<typeof anularSchema>) {
   return run(async () => {
     const user = await requireUser("ventas:anular");
     const d = anularSchema.parse(input);
-    await anularVenta({ ventaId: d.ventaId, motivo: d.motivo, pinAdmin: d.pin, username: user.username });
+    await anularVenta({
+      ventaId: d.ventaId,
+      motivo: d.motivo,
+      pinAdmin: d.pin,
+      username: user.username,
+      metodoSunat: d.metodoSunat,
+    });
     revalidarVentas();
     revalidatePath("/suscripciones");
     revalidatePath("/socios");

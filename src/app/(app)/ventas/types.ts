@@ -16,6 +16,7 @@ export type VentaRow = {
   enlacePdfA4: string | null;
   enlaceXmlFirmado: string | null;
   enlaceXmlSinFirmar: string | null;
+  enlaceCdr?: string | null;
   activo: boolean;
   motivoAnulacion: string | null;
   anuladoPor: string | null;
@@ -64,5 +65,6 @@ export function sunatTone(estado: string | null): "success" | "warning" | "dange
   if (!estado) return "muted";
   if (estado === "ACEPTADO") return "success";
   if (estado === "OBSERVADO") return "warning";
+  if (estado === "NOTA_CREDITO_EMITIDA" || estado === "ANULADO_SUNAT") return "danger";
   return "danger";
 }
