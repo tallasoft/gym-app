@@ -1,6 +1,7 @@
 import "server-only";
 import bcrypt from "bcryptjs";
 import { prisma, type Tx } from "@/lib/prisma";
+import { Prisma } from "@/generated/prisma/client";
 import { fail } from "@/lib/action";
 import { nowLocal } from "@/lib/dates";
 import { round2 } from "@/lib/utils";
@@ -11,12 +12,18 @@ import { empresaActual } from "@/lib/tenant";
 
 type Db = Tx | typeof prisma;
 
-export async function getSesionActiva(db: Db = prisma) {
-  return db.sesionCaja.findFirst({ where: { estado: "ABIERTA" }, orderBy: { id: "desc" } });
+export async function getSesionActiva(db: Db = prisma, cajaFisicaId?: number) {
+  return db.sesionCaja.findFirst({
+    where: {
+      estado: "ABIERTA",
+      ...(cajaFisicaId ? { cajaFisicaId } : {}),
+    },
+    orderBy: { id: "desc" },
+  });
 }
 
-export async function requireSesionActiva(db: Db = prisma) {
-  const s = await getSesionActiva(db);
+export async function requireSesionActiva(db: Db = prisma, cajaFisicaId?: number) {
+  const s = await getSesionActiva(db, cajaFisicaId);
   if (!s) fail("No se pueden registrar transacciones: no hay una sesión de caja abierta.");
   return s;
 }
@@ -142,54 +149,63 @@ export async function abrirSesion(input: {
   turno: string;
   observaciones?: string | null;
   pinAdmin?: string | null;
+  cajaFisicaId?: number;
 }) {
   if (input.montoInicial < 0) fail("El monto inicial no puede ser negativo.");
-  return prisma.$transaction(async (tx) => {
-    const abierta = await getSesionActiva(tx);
-    if (abierta) {
-      fail(`Ya hay una sesión abierta (turno ${abierta.turno}, aperturada por ${abierta.username}). Ciérrela antes de abrir otra.`);
-    }
+  const cajaFisicaId = input.cajaFisicaId ?? 1;
 
-    const ultimaCerrada = await tx.sesionCaja.findFirst({
-      where: { estado: { not: "ABIERTA" } },
-      orderBy: { cierreAt: "desc" },
-      select: { id: true, turno: true, username: true, fondoParaSiguiente: true, cierreAt: true },
-    });
-
-    let observacionesFinal = input.observaciones?.trim() || null;
-
-    if (ultimaCerrada && ultimaCerrada.fondoParaSiguiente !== null) {
-      const fondoEsperado = num(ultimaCerrada.fondoParaSiguiente);
-      const diferencia = round2(input.montoInicial - fondoEsperado);
-      if (diferencia !== 0) {
-        if (!input.observaciones?.trim()) {
-          fail(
-            `El monto inicial (S/ ${input.montoInicial.toFixed(2)}) no coincide con el fondo dejado por el turno anterior (S/ ${fondoEsperado.toFixed(2)}). Debe indicar obligatoriamente el motivo en observaciones.`
-          );
-        }
-        if (!input.pinAdmin?.trim()) {
-          fail(
-            `Discrepancia detectada con el fondo anterior (Esperado: S/ ${fondoEsperado.toFixed(2)}, Ingresado: S/ ${input.montoInicial.toFixed(2)}). Se requiere el PIN de Administrador para autorizar la apertura.`
-          );
-        }
-        const admin = await validarPinAdmin(input.pinAdmin, tx);
-        const difTexto = diferencia > 0 ? `+S/ ${diferencia.toFixed(2)}` : `-S/ ${Math.abs(diferencia).toFixed(2)}`;
-        observacionesFinal = `[DISCREPANCIA APERTURA: Esperado S/ ${fondoEsperado.toFixed(2)}, Declarado S/ ${input.montoInicial.toFixed(2)} (${difTexto}) | Admin: ${admin}]: ${input.observaciones.trim()}`;
+  return prisma.$transaction(
+    async (tx) => {
+      const abierta = await getSesionActiva(tx, cajaFisicaId);
+      if (abierta) {
+        fail(
+          `Ya hay una sesión abierta para la caja #${cajaFisicaId} (turno ${abierta.turno}, aperturada por ${abierta.username}). Ciérrela antes de abrir otra.`,
+        );
       }
-    }
 
-    return tx.sesionCaja.create({
-      data: {
-        empresaId: await empresaActual(),
-        username: input.username,
-        turno: input.turno?.trim() || "General",
-        montoInicial: input.montoInicial,
-        aperturaAt: nowLocal(),
-        estado: "ABIERTA",
-        observaciones: observacionesFinal,
-      },
-    });
-  });
+      const ultimaCerrada = await tx.sesionCaja.findFirst({
+        where: { estado: { not: "ABIERTA" }, cajaFisicaId },
+        orderBy: { cierreAt: "desc" },
+        select: { id: true, turno: true, username: true, fondoParaSiguiente: true, cierreAt: true },
+      });
+
+      let observacionesFinal = input.observaciones?.trim() || null;
+
+      if (ultimaCerrada && ultimaCerrada.fondoParaSiguiente !== null) {
+        const fondoEsperado = num(ultimaCerrada.fondoParaSiguiente);
+        const diferencia = round2(input.montoInicial - fondoEsperado);
+        if (diferencia !== 0) {
+          if (!input.observaciones?.trim()) {
+            fail(
+              `El monto inicial (S/ ${input.montoInicial.toFixed(2)}) no coincide con el fondo dejado por el turno anterior (S/ ${fondoEsperado.toFixed(2)}). Debe indicar obligatoriamente el motivo en observaciones.`,
+            );
+          }
+          if (!input.pinAdmin?.trim()) {
+            fail(
+              `Discrepancia detectada con el fondo anterior (Esperado: S/ ${fondoEsperado.toFixed(2)}, Ingresado: S/ ${input.montoInicial.toFixed(2)}). Se requiere el PIN de Administrador para autorizar la apertura.`,
+            );
+          }
+          const admin = await validarPinAdmin(input.pinAdmin, tx);
+          const difTexto = diferencia > 0 ? `+S/ ${diferencia.toFixed(2)}` : `-S/ ${Math.abs(diferencia).toFixed(2)}`;
+          observacionesFinal = `[DISCREPANCIA APERTURA: Esperado S/ ${fondoEsperado.toFixed(2)}, Declarado S/ ${input.montoInicial.toFixed(2)} (${difTexto}) | Admin: ${admin}]: ${input.observaciones.trim()}`;
+        }
+      }
+
+      return tx.sesionCaja.create({
+        data: {
+          empresaId: await empresaActual(),
+          username: input.username,
+          turno: input.turno?.trim() || "General",
+          montoInicial: input.montoInicial,
+          aperturaAt: nowLocal(),
+          estado: "ABIERTA",
+          observaciones: observacionesFinal,
+          cajaFisicaId,
+        },
+      });
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 15_000 },
+  );
 }
 
 export async function cerrarSesion(input: {
@@ -223,7 +239,7 @@ export async function cerrarSesion(input: {
         estado,
         cierreAt: nowLocal(),
         observaciones: input.observaciones || sesion.observaciones,
-        resumenJson: JSON.stringify(resumen),
+        resumenJson: JSON.parse(JSON.stringify(resumen)),
       },
     });
   });
@@ -272,7 +288,7 @@ export async function cierreForzado(input: {
         estado,
         cierreAt: nowLocal(),
         observaciones: observacionesFinal,
-        resumenJson: JSON.stringify(resumen),
+        resumenJson: JSON.parse(JSON.stringify(resumen)),
       },
     });
   });

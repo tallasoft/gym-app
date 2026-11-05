@@ -241,18 +241,23 @@ En la pestaña **Historial de cierres** (`/caja`):
 | :--- | :--- | :--- |
 | `id` | `Int` | Identificador autoincremental de la sesión |
 | `empresaId` | `Int` | ID de la empresa/sede (Multi-tenant) |
+| `cajaFisicaId` | `Int` | ID del punto de cobro/caja física (default: 1, escalabilidad multi-caja) |
 | `turno` | `String` | Nombre del turno (Mañana, Tarde, Noche, etc.) |
 | `username` | `String` | Usuario que aperturó la caja |
 | `aperturaAt` | `DateTime` | Fecha y hora exacta de apertura |
 | `cierreAt` | `DateTime?` | Fecha y hora exacta de cierre |
-| `montoInicial` | `Decimal` | Efectivo con el que arrancó el turno |
-| `montoFinalEsperado` | `Decimal?` | Efectivo que el sistema calculó que debía haber |
-| `montoFinalReal` | `Decimal?` | Efectivo físico contado por el cajero |
-| `diferencia` | `Decimal?` | `montoFinalReal - montoFinalEsperado` |
-| `fondoParaSiguiente` | `Decimal?` | Dinero que se deja en cajón para el siguiente turno |
+| `montoInicial` | `Decimal(10,2)` | Efectivo con el que arrancó el turno |
+| `montoFinalEsperado` | `Decimal(10,2)?` | Efectivo que el sistema calculó que debía haber |
+| `montoFinalReal` | `Decimal(10,2)?` | Efectivo físico contado por el cajero |
+| `diferencia` | `Decimal(10,2)?` | `montoFinalReal - montoFinalEsperado` |
+| `fondoParaSiguiente` | `Decimal(10,2)?` | Dinero que se deja en cajón para el siguiente turno |
 | `estado` | `Enum` | `ABIERTA`, `CUADRADA`, `FALTANTE`, `SOBRANTE` |
 | `observaciones` | `String?` | Notas del turno o registro de cierre forzado |
-| `resumenJson` | `Text?` | Snapshot inmutable de las métricas del turno |
+| `resumenJson` | `Json?` | Snapshot inmutable nativo de las métricas del turno |
+
+> **Prevención de Race Conditions en Apertura Concurrente:**
+> - Aislamiento transaccional: `prisma.$transaction(..., { isolationLevel: 'Serializable' })`
+> - Restricción a nivel de motor PostgreSQL: `CREATE UNIQUE INDEX unica_caja_abierta_por_empresa_y_caja ON caja.sesiones_caja (empresa_id, caja_fisica_id) WHERE estado = 'ABIERTA';`
 
 ### Modelo: `MovimientoCaja` (`movimientos_caja`)
 | Campo | Tipo | Descripción |
@@ -261,7 +266,7 @@ En la pestaña **Historial de cierres** (`/caja`):
 | `sesionId` | `Int` | Sesión de caja a la que pertenece |
 | `tipo` | `Enum` | `EGRESO` (gasto), `RETIRO_FONDOS` (remesa) o `INGRESO_EXTRA` (inyección de sencillo) |
 | `descripcion` | `String` | Motivo o concepto del movimiento |
-| `monto` | `Decimal` | Monto en soles |
+| `monto` | `Decimal(10,2)` | Monto en soles |
 | `username` | `String` | Usuario operador que registró el movimiento |
 | `autorizadoPor` | `String?` | Nombre del Administrador que validó el PIN |
 | `fecha` | `DateTime` | Momento del movimiento |

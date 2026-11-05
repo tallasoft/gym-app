@@ -809,6 +809,7 @@ enum EstadoSesion {
 model SesionCaja {
   id                 Int          @id @default(autoincrement())
   empresaId          Int          @map("empresa_id")
+  cajaFisicaId       Int          @default(1) @map("caja_fisica_id")
   turno              String       @default("General") @db.VarChar(50)
   username           String       @db.VarChar(100)
   aperturaAt         DateTime     @default(now()) @map("apertura_at") @db.Timestamp(6)
@@ -820,7 +821,7 @@ model SesionCaja {
   fondoParaSiguiente Decimal?     @default(0) @map("fondo_para_siguiente") @db.Decimal(10, 2)
   estado             EstadoSesion @default(ABIERTA)
   observaciones      String?      @db.VarChar(500)
-  resumenJson        String?      @map("resumen_json") @db.Text
+  resumenJson        Json?        @map("resumen_json")
 
   movimientos MovimientoCaja[]
   ventas      Venta[]
@@ -828,6 +829,7 @@ model SesionCaja {
   empresa     Empresa          @relation(fields: [empresaId], references: [id])
 
   @@index([empresaId])
+  @@index([empresaId, cajaFisicaId, estado])
   @@map("sesiones_caja")
   @@schema("caja")
 }
@@ -985,7 +987,7 @@ model CierreCajaLegacy {
   observaciones      String?   @db.VarChar(500)
   createdAt          DateTime  @map("created_at") @db.Timestamp(6)
   closedAt           DateTime? @map("closed_at") @db.Timestamp(6)
-  resumenJson        String?   @map("resumen_json") @db.Text
+  resumenJson        Json?     @map("resumen_json")
   empresa            Empresa   @relation(fields: [empresaId], references: [id])
 
   @@unique([empresaId, fecha])

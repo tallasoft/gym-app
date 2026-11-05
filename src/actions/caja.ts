@@ -28,6 +28,7 @@ const abrirSchema = z.object({
   montoInicial: monto("El monto inicial no puede ser negativo"),
   observaciones: txt.pipe(z.string().max(500).nullable()),
   pin: z.string().trim().optional().nullable(),
+  cajaFisicaId: z.coerce.number().int().positive().optional(),
 });
 
 export async function abrirCaja(input: z.input<typeof abrirSchema>) {
@@ -40,6 +41,7 @@ export async function abrirCaja(input: z.input<typeof abrirSchema>) {
       montoInicial: round2(d.montoInicial),
       observaciones: d.observaciones,
       pinAdmin: d.pin,
+      cajaFisicaId: d.cajaFisicaId,
     });
     revalidar();
   });
@@ -206,10 +208,14 @@ export async function detalleSesion(sesionId: number) {
     if (!sesion) fail("Sesión no encontrada.");
     let resumen: ResumenCaja | null = null;
     if (sesion.resumenJson) {
-      try {
-        resumen = JSON.parse(sesion.resumenJson) as ResumenCaja;
-      } catch {
-        resumen = null;
+      if (typeof sesion.resumenJson === "string") {
+        try {
+          resumen = JSON.parse(sesion.resumenJson) as ResumenCaja;
+        } catch {
+          resumen = null;
+        }
+      } else {
+        resumen = sesion.resumenJson as unknown as ResumenCaja;
       }
     }
     return plain({ ...sesion, resumen });

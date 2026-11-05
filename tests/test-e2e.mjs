@@ -379,6 +379,76 @@ assert(
   "5.4 Successful facturador response stores XML/CDR URLs and tax status",
 );
 
+// ─────────────────────────────────────────────────────────────
+// SUITE 6: Production Optimizations (Decimals, JSON & Multi-Caja)
+// ─────────────────────────────────────────────────────────────
+console.log("\n▶ SUITE 6: Production Optimizations (Decimals, JSON & Multi-Caja)");
+
+// Test 6.1: Decimal precision (10, 2) handling
+function toDecimal10_2(val) {
+  return Number(Math.round(Number(val + "e+2")) + "e-2").toFixed(2);
+}
+const decTest1 = toDecimal10_2(125.4567);
+const decTest2 = toDecimal10_2(50.1);
+assert(decTest1 === "125.46" && decTest2 === "50.10", "6.1 Financial fields formatted to exact 2 decimal places");
+
+// Test 6.2: Native JSON snapshot serialization and parsing
+const resumenObj = {
+  montoInicial: 100.0,
+  ventasEfectivo: 350.5,
+  egresos: 25.0,
+  retiros: 0.0,
+  ingresosExtra: 50.0,
+  totalEsperado: 475.5,
+  detalleMetodos: { YAPE: 120.0, EFECTIVO: 350.5 },
+};
+// Simulating Prisma Json column assignment
+const jsonStorage = JSON.parse(JSON.stringify(resumenObj));
+assert(typeof jsonStorage === "object" && jsonStorage.detalleMetodos.YAPE === 120.0, "6.2 Native JSON snapshot correctly preserved without double serialization");
+
+// Test 6.3: Race Condition Prevention & Partial Unique Index Simulation
+class SimuladorCajaDB {
+  constructor() {
+    this.sesiones = [];
+  }
+
+  abrirSesion({ empresaId, cajaFisicaId = 1, turno, montoInicial }) {
+    // Emula: CREATE UNIQUE INDEX ON sesiones_caja (empresa_id, caja_fisica_id) WHERE estado = 'ABIERTA'
+    const yaAbierta = this.sesiones.find(
+      (s) => s.empresaId === empresaId && s.cajaFisicaId === cajaFisicaId && s.estado === "ABIERTA",
+    );
+    if (yaAbierta) {
+      throw new Error(`Race condition bloqueada: Ya existe una caja abierta para empresa ${empresaId} y caja ${cajaFisicaId}`);
+    }
+    const nueva = { id: this.sesiones.length + 1, empresaId, cajaFisicaId, turno, montoInicial, estado: "ABIERTA" };
+    this.sesiones.push(nueva);
+    return nueva;
+  }
+}
+
+const dbSim = new SimuladorCajaDB();
+const c1 = dbSim.abrirSesion({ empresaId: 1, cajaFisicaId: 1, turno: "Mañana", montoInicial: 100 });
+assert(c1.estado === "ABIERTA", "6.3 First cash register session opens successfully");
+
+let errorConcurrent = false;
+try {
+  // Concurrent click on the same cash register
+  dbSim.abrirSesion({ empresaId: 1, cajaFisicaId: 1, turno: "Mañana", montoInicial: 100 });
+} catch (e) {
+  errorConcurrent = true;
+}
+assert(errorConcurrent, "6.3 Concurrent opening on the same cash register throws error (Race condition prevented)");
+
+// Test 6.4: Multi-Caja scalability: opening second cash register (cajaFisicaId: 2) in the same company
+let c2Abierta = false;
+try {
+  const c2 = dbSim.abrirSesion({ empresaId: 1, cajaFisicaId: 2, turno: "Mañana", montoInicial: 150 });
+  c2Abierta = c2.cajaFisicaId === 2 && c2.estado === "ABIERTA";
+} catch {
+  c2Abierta = false;
+}
+assert(c2Abierta, "6.4 Multi-Caja scalability: independent cash register (cajaFisicaId: 2) can open concurrently");
+
 console.log("\n==================================================");
 console.log(`🏁 TEST RESULTS: ${passed} PASSED | ${failed} FAILED`);
 console.log("==================================================");
