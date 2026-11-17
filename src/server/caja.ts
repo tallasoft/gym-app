@@ -12,18 +12,17 @@ import { empresaActual } from "@/lib/tenant";
 
 type Db = Tx | typeof prisma;
 
-export async function getSesionActiva(db: Db = prisma, cajaFisicaId?: number) {
+export async function getSesionActiva(db: Db = prisma) {
   return db.sesionCaja.findFirst({
     where: {
       estado: "ABIERTA",
-      ...(cajaFisicaId ? { cajaFisicaId } : {}),
     },
     orderBy: { id: "desc" },
   });
 }
 
-export async function requireSesionActiva(db: Db = prisma, cajaFisicaId?: number) {
-  const s = await getSesionActiva(db, cajaFisicaId);
+export async function requireSesionActiva(db: Db = prisma) {
+  const s = await getSesionActiva(db);
   if (!s) fail("No se pueden registrar transacciones: no hay una sesión de caja abierta.");
   return s;
 }
@@ -103,7 +102,10 @@ export async function construirResumen(sesionId: number, db: Db = prisma): Promi
       where: { sesionId, activo: true },
       select: { total: true, pago: { select: { id: true } } },
     }),
-    db.movimientoCaja.groupBy({ by: ["tipo"], where: { sesionId }, _sum: { monto: true } }),
+    db.movimientoCaja.findMany({
+      where: { sesionId },
+      select: { tipo: true, monto: true, descripcion: true },
+    }),
   ]);
 
   const detalle: Record<string, number> = {};
@@ -119,9 +121,19 @@ export async function construirResumen(sesionId: number, db: Db = prisma): Promi
     if (v.pago) ingresosPlanes += num(v.total);
     else ingresosProductos += num(v.total);
   }
-  const totalIngresosExtra = num(movimientos.find((m) => m.tipo === "INGRESO_EXTRA")?._sum.monto);
-  const totalEgresos = num(movimientos.find((m) => m.tipo === "EGRESO")?._sum.monto);
-  const totalRetiros = num(movimientos.find((m) => m.tipo === "RETIRO_FONDOS")?._sum.monto);
+  let totalIngresosExtra = 0;
+  let totalEgresos = 0;
+  let totalRetiros = 0;
+  for (const m of movimientos) {
+    const val = num(m.monto);
+    if (m.descripcion.startsWith("[INGRESO_EXTRA]")) {
+      totalIngresosExtra += val;
+    } else if (m.tipo === "EGRESO") {
+      totalEgresos += val;
+    } else if (m.tipo === "RETIRO_FONDOS") {
+      totalRetiros += val;
+    }
+  }
   const totalMovimientos = totalEgresos + totalRetiros;
   const efectivo = detalle.EFECTIVO ?? 0;
 
@@ -149,22 +161,20 @@ export async function abrirSesion(input: {
   turno: string;
   observaciones?: string | null;
   pinAdmin?: string | null;
-  cajaFisicaId?: number;
 }) {
   if (input.montoInicial < 0) fail("El monto inicial no puede ser negativo.");
-  const cajaFisicaId = input.cajaFisicaId ?? 1;
 
   return prisma.$transaction(
     async (tx) => {
-      const abierta = await getSesionActiva(tx, cajaFisicaId);
+      const abierta = await getSesionActiva(tx);
       if (abierta) {
         fail(
-          `Ya hay una sesión abierta para la caja #${cajaFisicaId} (turno ${abierta.turno}, aperturada por ${abierta.username}). Ciérrela antes de abrir otra.`,
+          `Ya hay una sesión abierta (turno ${abierta.turno}, aperturada por ${abierta.username}). Ciérrela antes de abrir otra.`,
         );
       }
 
       const ultimaCerrada = await tx.sesionCaja.findFirst({
-        where: { estado: { not: "ABIERTA" }, cajaFisicaId },
+        where: { estado: { not: "ABIERTA" } },
         orderBy: { cierreAt: "desc" },
         select: { id: true, turno: true, username: true, fondoParaSiguiente: true, cierreAt: true },
       });
@@ -200,7 +210,6 @@ export async function abrirSesion(input: {
           aperturaAt: nowLocal(),
           estado: "ABIERTA",
           observaciones: observacionesFinal,
-          cajaFisicaId,
         },
       });
     },
@@ -239,7 +248,7 @@ export async function cerrarSesion(input: {
         estado,
         cierreAt: nowLocal(),
         observaciones: input.observaciones || sesion.observaciones,
-        resumenJson: JSON.parse(JSON.stringify(resumen)),
+        resumenJson: JSON.stringify(resumen),
       },
     });
   });
@@ -288,7 +297,7 @@ export async function cierreForzado(input: {
         estado,
         cierreAt: nowLocal(),
         observaciones: observacionesFinal,
-        resumenJson: JSON.parse(JSON.stringify(resumen)),
+        resumenJson: JSON.stringify(resumen),
       },
     });
   });
@@ -335,12 +344,16 @@ export async function registrarMovimiento(input: {
       autorizadoPor = await validarPinAdmin(input.pinAdmin, tx);
     }
 
+    const esIngresoExtra = input.tipo === "INGRESO_EXTRA";
+    const tipoDb: "EGRESO" | "RETIRO_FONDOS" = input.tipo === "EGRESO" ? "EGRESO" : "RETIRO_FONDOS";
+    const descFinal = esIngresoExtra ? `[INGRESO_EXTRA] ${input.descripcion.trim()}` : input.descripcion.trim();
+
     return tx.movimientoCaja.create({
       data: {
         empresaId: await empresaActual(),
         sesionId: sesion.id,
-        tipo: input.tipo,
-        descripcion: input.descripcion.trim(),
+        tipo: tipoDb,
+        descripcion: descFinal,
         monto: input.monto,
         username: input.username,
         autorizadoPor,

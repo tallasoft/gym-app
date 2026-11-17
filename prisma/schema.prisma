@@ -736,12 +736,10 @@ model Venta {
   estadoSunat        String?         @map("estado_sunat") @db.VarChar(255)
   clienteNombre      String?         @map("cliente_nombre") @db.VarChar(255)
   clienteDocumento   String?         @map("cliente_documento") @db.VarChar(20)
-  numeroOperacion    String?         @map("numero_operacion") @db.VarChar(50)
   enlacePdfTicket    String?         @map("enlace_pdf_ticket") @db.VarChar(500)
   enlacePdfA4        String?         @map("enlace_pdf_a4") @db.VarChar(500)
   enlaceXmlSinFirmar String?         @map("enlace_xml_sin_firmar") @db.VarChar(500)
   enlaceXmlFirmado   String?         @map("enlace_xml_firmado") @db.VarChar(500)
-  enlaceCdr          String?         @map("enlace_cdr") @db.VarChar(500)
   activo             Boolean         @default(true)
   motivoAnulacion    String?         @map("motivo_anulacion") @db.VarChar(255)
   anuladoPor         String?         @map("anulado_por") @db.VarChar(100)
@@ -763,7 +761,6 @@ model Venta {
   @@index([fecha])
   @@index([empresaId, serie, correlativo])
   @@index([empresaId])
-  @@index([empresaId, numeroOperacion])
   @@map("ventas")
   @@schema("ventas")
 }
@@ -784,15 +781,13 @@ model DetalleVenta {
 }
 
 model PagoVenta {
-  id              Int        @id @default(autoincrement())
-  ventaId         Int        @map("venta_id")
-  metodoPago      MetodoPago @map("metodo_pago")
-  monto           Decimal    @db.Decimal(10, 2)
-  numeroOperacion String?    @map("numero_operacion") @db.VarChar(50)
+  id         Int        @id @default(autoincrement())
+  ventaId    Int        @map("venta_id")
+  metodoPago MetodoPago @map("metodo_pago")
+  monto      Decimal    @db.Decimal(10, 2)
 
   venta Venta @relation(fields: [ventaId], references: [id], onDelete: Cascade)
 
-  @@index([numeroOperacion])
   @@map("pagos_venta")
   @@schema("ventas")
 }
@@ -809,7 +804,6 @@ enum EstadoSesion {
 model SesionCaja {
   id                 Int          @id @default(autoincrement())
   empresaId          Int          @map("empresa_id")
-  cajaFisicaId       Int          @default(1) @map("caja_fisica_id")
   turno              String       @default("General") @db.VarChar(50)
   username           String       @db.VarChar(100)
   aperturaAt         DateTime     @default(now()) @map("apertura_at") @db.Timestamp(6)
@@ -821,7 +815,7 @@ model SesionCaja {
   fondoParaSiguiente Decimal?     @default(0) @map("fondo_para_siguiente") @db.Decimal(10, 2)
   estado             EstadoSesion @default(ABIERTA)
   observaciones      String?      @db.VarChar(500)
-  resumenJson        Json?        @map("resumen_json")
+  resumenJson        String?      @map("resumen_json") @db.Text
 
   movimientos MovimientoCaja[]
   ventas      Venta[]
@@ -829,7 +823,7 @@ model SesionCaja {
   empresa     Empresa          @relation(fields: [empresaId], references: [id])
 
   @@index([empresaId])
-  @@index([empresaId, cajaFisicaId, estado])
+  @@index([empresaId, estado])
   @@map("sesiones_caja")
   @@schema("caja")
 }
@@ -837,7 +831,6 @@ model SesionCaja {
 enum TipoMovimientoCaja {
   EGRESO
   RETIRO_FONDOS
-  INGRESO_EXTRA
 
   @@schema("caja")
 }
@@ -869,9 +862,6 @@ model LogAnulacion {
   motivo                String   @db.VarChar(500)
   anuladoPor            String   @map("anulado_por") @db.VarChar(100)
   montoDevueltoEfectivo Decimal  @default(0) @map("monto_devuelto_efectivo") @db.Decimal(10, 2)
-  estadoSunat           String?  @map("estado_sunat") @db.VarChar(50)
-  enlaceXmlFirmado      String?  @map("enlace_xml_firmado") @db.VarChar(500)
-  enlaceCdr             String?  @map("enlace_cdr") @db.VarChar(500)
   fecha                 DateTime @default(now()) @db.Timestamp(6)
 
   venta   Venta       @relation(fields: [ventaId], references: [id])
@@ -890,7 +880,6 @@ enum EstadoSolicitud {
   APROBADA
   RECHAZADA
   ENTREGADO
-  EXPIRADA
 
   @@schema("web")
 }
@@ -987,7 +976,7 @@ model CierreCajaLegacy {
   observaciones      String?   @db.VarChar(500)
   createdAt          DateTime  @map("created_at") @db.Timestamp(6)
   closedAt           DateTime? @map("closed_at") @db.Timestamp(6)
-  resumenJson        Json?     @map("resumen_json")
+  resumenJson        String?   @map("resumen_json") @db.Text
   empresa            Empresa   @relation(fields: [empresaId], references: [id])
 
   @@unique([empresaId, fecha])

@@ -267,26 +267,31 @@ function SesionSheet({
                         <p className="text-sm text-muted-foreground">Sin movimientos de caja.</p>
                       ) : (
                         <ul className="divide-y rounded-lg border text-sm">
-                          {data.movimientos.map((m) => (
-                            <li key={m.id} className="flex items-start justify-between gap-3 px-3 py-2">
-                              <div className="min-w-0">
-                                <p className="truncate">{m.descripcion}</p>
-                                <p className="text-xs text-muted-foreground">
-                                  {TIPO_MOV_CAJA_LABEL[m.tipo]} · {formatTime(m.fecha)} · {m.username}
-                                  {m.autorizadoPor ? ` · aut. ${m.autorizadoPor}` : ""}
-                                </p>
-                              </div>
-                              <span
-                                className={cn(
-                                  "tabular shrink-0 font-medium",
-                                  m.tipo === "INGRESO_EXTRA" ? "text-success" : "text-destructive"
-                                )}
-                              >
-                                {m.tipo === "INGRESO_EXTRA" ? "+" : "−"}
-                                {formatMoney(m.monto)}
-                              </span>
-                            </li>
-                          ))}
+                          {data.movimientos.map((m) => {
+                            const esExtra = m.descripcion?.startsWith("[INGRESO_EXTRA]");
+                            return (
+                              <li key={m.id} className="flex items-start justify-between gap-3 px-3 py-2">
+                                <div className="min-w-0">
+                                  <p className="truncate">
+                                    {esExtra ? m.descripcion.replace("[INGRESO_EXTRA]", "").trim() : m.descripcion}
+                                  </p>
+                                  <p className="text-xs text-muted-foreground">
+                                    {esExtra ? "Inyección de sencillo" : TIPO_MOV_CAJA_LABEL[m.tipo]} · {formatTime(m.fecha)} · {m.username}
+                                    {m.autorizadoPor ? ` · aut. ${m.autorizadoPor}` : ""}
+                                  </p>
+                                </div>
+                                <span
+                                  className={cn(
+                                    "tabular shrink-0 font-medium",
+                                    esExtra ? "text-success" : "text-destructive"
+                                  )}
+                                >
+                                  {esExtra ? "+" : "−"}
+                                  {formatMoney(m.monto)}
+                                </span>
+                              </li>
+                            );
+                          })}
                         </ul>
                       )}
                     </Section>

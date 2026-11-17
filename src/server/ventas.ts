@@ -110,7 +110,6 @@ export async function registrarVenta(tx: Tx, v: NuevaVenta) {
       tipoComprobante: v.tipoComprobante,
       clienteNombre: v.clienteNombre?.trim() || null,
       clienteDocumento: v.clienteDocumento?.trim() || null,
-      numeroOperacion: principalOp,
       creadoPor: v.username,
       fechaCreacion: nowLocal(),
       detalles: {
@@ -125,7 +124,6 @@ export async function registrarVenta(tx: Tx, v: NuevaVenta) {
         create: pagosValidados.map((p) => ({
           metodoPago: p.metodoPago,
           monto: round2(p.monto),
-          numeroOperacion: p.numeroOperacion,
         })),
       },
     },
@@ -319,7 +317,7 @@ export async function anularVenta(input: {
       enlacePdfA4: resSunat.enlacePdfA4 || venta.enlacePdfA4,
       enlaceXmlSinFirmar: resSunat.enlaceXmlSinFirmar || venta.enlaceXmlSinFirmar,
       enlaceXmlFirmado: resSunat.enlaceXmlFirmado || venta.enlaceXmlFirmado,
-      enlaceCdr: resSunat.enlaceCdr || venta.enlaceCdr,
+      enlaceCdr: resSunat.enlaceCdr || null,
     };
   }
 
@@ -383,7 +381,6 @@ export async function anularVenta(input: {
               enlacePdfA4: datosSunatAnulacion.enlacePdfA4,
               enlaceXmlSinFirmar: datosSunatAnulacion.enlaceXmlSinFirmar,
               enlaceXmlFirmado: datosSunatAnulacion.enlaceXmlFirmado,
-              enlaceCdr: datosSunatAnulacion.enlaceCdr,
             }
           : {}),
       },
@@ -395,17 +392,18 @@ export async function anularVenta(input: {
     }
 
     // 3.5 Auditoría inmutable de anulación
+    const motivoConSunat = datosSunatAnulacion
+      ? `[SUNAT: ${datosSunatAnulacion.estadoSunat}] ${input.motivo.trim()}`
+      : input.motivo.trim();
+
     await tx.logAnulacion.create({
       data: {
         empresaId: await empresaActual(),
         ventaId: venta.id,
         sesionId: sesion.id,
-        motivo: input.motivo.trim(),
+        motivo: motivoConSunat,
         anuladoPor: autorizadoPor,
         montoDevueltoEfectivo: venta.totalEfectivo,
-        estadoSunat: datosSunatAnulacion?.estadoSunat ?? null,
-        enlaceXmlFirmado: datosSunatAnulacion?.enlaceXmlFirmado ?? null,
-        enlaceCdr: datosSunatAnulacion?.enlaceCdr ?? null,
         fecha: nowLocal(),
       },
     });

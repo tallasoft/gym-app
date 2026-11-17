@@ -54,51 +54,7 @@ export async function validarOperacionUnica(
   const empresaId = input.empresaId ?? (await empresaActual());
   const hace30Dias = addDays(nowLocal(), -30);
 
-  // 1. Validar contra ventas de los últimos 30 días
-  const ventaExistente = await db.venta.findFirst({
-    where: {
-      empresaId,
-      activo: true,
-      fecha: { gte: hace30Dias },
-      ...(excluirVentaId ? { id: { not: excluirVentaId } } : {}),
-      OR: [
-        {
-          numeroOperacion: opNormalizado,
-          ...(metodoPago ? { metodoPago } : {}),
-        },
-        {
-          pagosVenta: {
-            some: {
-              numeroOperacion: opNormalizado,
-              ...(metodoPago ? { metodoPago } : {}),
-            },
-          },
-        },
-      ],
-    },
-    select: {
-      id: true,
-      tipoComprobante: true,
-      serie: true,
-      correlativo: true,
-      fecha: true,
-      metodoPago: true,
-    },
-  });
-
-  if (ventaExistente) {
-    const metodoLabel = METODO_PAGO_LABEL[metodoPago ?? ventaExistente.metodoPago ?? "YAPE_PLIN"];
-    const compLabel =
-      ventaExistente.serie && ventaExistente.correlativo
-        ? `${ventaExistente.tipoComprobante === "FACTURA" ? "Factura" : ventaExistente.tipoComprobante === "BOLETA" ? "Boleta" : "Nota de Venta"} ${ventaExistente.serie}-${ventaExistente.correlativo}`
-        : `Nota de Venta #${ventaExistente.id}`;
-    const fechaFmt = formatDateTime(ventaExistente.fecha);
-    fail(
-      `El N° de operación "${opNormalizado}" (${metodoLabel}) ya fue registrado el ${fechaFmt} en el comprobante ${compLabel}. No se permite reutilizar vouchers de pago.`
-    );
-  }
-
-  // 2. Validar contra solicitudes de productos online (últimos 30 días)
+  // 1. Validar contra solicitudes de productos online (últimos 30 días)
   const solProd = await db.solicitudProducto.findFirst({
     where: {
       empresaId,

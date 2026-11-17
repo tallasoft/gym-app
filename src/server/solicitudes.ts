@@ -233,7 +233,7 @@ export async function aprobarSolicitudProducto(id: number, username: string) {
  * Libera de forma atómica el stock reservado de los productos y actualiza el estado de la solicitud.
  * No requiere sesión de caja abierta porque no genera ingresos monetarios.
  */
-async function liberarStock(id: number, estado: "RECHAZADA" | "EXPIRADA", motivoInventario?: string) {
+async function liberarStock(id: number, estado: "RECHAZADA", motivoInventario?: string) {
   return prisma.$transaction(async (tx) => {
     const sol = await tx.solicitudProducto.findUnique({ where: { id }, include: { items: true } });
     if (!sol) fail("Solicitud no encontrada.");
@@ -243,11 +243,7 @@ async function liberarStock(id: number, estado: "RECHAZADA" | "EXPIRADA", motivo
         productoId: i.productoId,
         tipo: "ENTRADA",
         cantidad: i.cantidad,
-        motivo:
-          motivoInventario ||
-          (estado === "EXPIRADA"
-            ? "Liberación de reserva (pedido expirado > 24h)"
-            : "Liberación de reserva (pedido rechazado)"),
+        motivo: motivoInventario || "Liberación de reserva (pedido rechazado)",
         referencia: `SOL-${sol.id}`,
       });
     }
@@ -296,7 +292,7 @@ export async function expirarSolicitudesPendientes() {
   let n = 0;
   for (const s of viejas) {
     try {
-      const result = await liberarStock(s.id, "EXPIRADA");
+      const result = await liberarStock(s.id, "RECHAZADA", "Liberación de reserva (pedido expirado > 24h)");
       await mailSolicitudProductoRechazada({
         id: result.id,
         nombreCompleto: result.nombreCompleto,
@@ -309,10 +305,10 @@ export async function expirarSolicitudesPendientes() {
     }
   }
 
-  // Expirar también solicitudes de membresía con más de 24h pendientes
+  // Expirar también solicitudes de membresía con más de 24h pendientes (marcar como RECHAZADA)
   await prisma.solicitudMembresia.updateMany({
     where: { estado: "PENDIENTE", fechaSolicitud: { lt: limite } },
-    data: { estado: "EXPIRADA" },
+    data: { estado: "RECHAZADA" },
   });
 
   return n;
