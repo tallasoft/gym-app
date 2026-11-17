@@ -9,6 +9,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { ImageUpload } from "@/components/app/image-upload";
 import { useAction } from "@/components/app/use-action";
 import { toISODate, today } from "@/lib/dates";
+import { soloDecimales, soloNumeros } from "@/lib/utils";
 import type { CategoriaRow, ProductoRow } from "./types";
 
 type Form = {
@@ -136,9 +137,10 @@ function ProductoForm({ producto, categorias, onOpenChange }: Props) {
           </Field>
           <Field label="Precio de venta (S/)" required error={errors.precio}>
             <Input
+              filterMode="decimal"
               inputMode="decimal"
               value={form.precio}
-              onChange={(e) => set("precio", e.target.value.replace(/[^\d.]/g, ""))}
+              onChange={(e) => set("precio", soloDecimales(e.target.value))}
               placeholder="0.00"
               className="tabular"
             />
@@ -146,22 +148,24 @@ function ProductoForm({ producto, categorias, onOpenChange }: Props) {
           {!isEdit && (
             <Field label="Stock inicial" hint="Se registra como ENTRADA en el kardex.">
               <Input
-                type="number"
+                filterMode="numeric"
+                inputMode="numeric"
                 min={0}
                 step={1}
                 value={form.stockInicial}
-                onChange={(e) => set("stockInicial", e.target.value)}
+                onChange={(e) => set("stockInicial", soloNumeros(e.target.value))}
                 className="tabular"
               />
             </Field>
           )}
           <Field label="Stock mínimo" error={errors.stockMinimo} hint="Alerta de stock bajo.">
             <Input
-              type="number"
+              filterMode="numeric"
+              inputMode="numeric"
               min={0}
               step={1}
               value={form.stockMinimo}
-              onChange={(e) => set("stockMinimo", e.target.value)}
+              onChange={(e) => set("stockMinimo", soloNumeros(e.target.value))}
               className="tabular"
             />
           </Field>

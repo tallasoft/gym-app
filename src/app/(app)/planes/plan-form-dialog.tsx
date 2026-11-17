@@ -10,7 +10,7 @@ import { Field, Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/misc";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DURACIONES_PRESET } from "@/lib/constants";
-import { formatMoney, round2 } from "@/lib/utils";
+import { formatMoney, round2, soloDecimales, soloNumeros } from "@/lib/utils";
 
 export type PlanFormValue = {
   id: number;
@@ -146,12 +146,12 @@ export function PlanFormDialog({
               </Field>
               <Field label="Precio total (S/)" required error={show("precio")}>
                 <Input
-                  type="number"
+                  filterMode="decimal"
                   inputMode="decimal"
                   min={0}
                   step="0.01"
                   value={f.precio}
-                  onChange={(e) => set("precio", e.target.value)}
+                  onChange={(e) => set("precio", soloDecimales(e.target.value))}
                   className="tabular"
                   placeholder="0.00"
                 />
@@ -171,10 +171,11 @@ export function PlanFormDialog({
                   </NativeSelect>
                   {f.duracionPreset === "custom" && (
                     <Input
-                      type="number"
+                      filterMode="numeric"
+                      inputMode="numeric"
                       min={1}
                       value={f.duracionCustom}
-                      onChange={(e) => set("duracionCustom", e.target.value)}
+                      onChange={(e) => set("duracionCustom", soloNumeros(e.target.value))}
                       placeholder="Días"
                       className="w-24"
                     />
@@ -196,13 +197,13 @@ export function PlanFormDialog({
               <div className="grid gap-3 rounded-lg border bg-muted/30 p-4 sm:grid-cols-[180px_1fr] sm:items-end">
                 <Field label="Precio por cuota (S/)" required error={show("cuota")}>
                   <Input
-                    type="number"
+                    filterMode="decimal"
                     inputMode="decimal"
                     min={0}
                     step="0.01"
                     className="tabular"
                     value={f.cuotaManual ? f.precioCuota : sugerida != null ? String(sugerida) : ""}
-                    onChange={(e) => setF((s) => ({ ...s, precioCuota: e.target.value, cuotaManual: true }))}
+                    onChange={(e) => setF((s) => ({ ...s, precioCuota: soloDecimales(e.target.value), cuotaManual: true }))}
                   />
                 </Field>
                 <div className="flex flex-wrap items-center gap-2 pb-1 text-sm text-muted-foreground">

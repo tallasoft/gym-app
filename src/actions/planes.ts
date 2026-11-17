@@ -22,7 +22,11 @@ const planSchema = z
       .min(1, "La duración mínima es 1 día")
       .max(1825, "La duración máxima es 5 años"),
     frecuenciaCobroDias: z.coerce.number().int().min(0).nullable().optional(),
-    precioCuota: z.coerce.number().nullable().optional(),
+    precioCuota: z.coerce
+      .number({ message: "El precio de la cuota es inválido" })
+      .min(0, "El precio de la cuota no puede ser negativo")
+      .nullable()
+      .optional(),
     descripcion: z
       .string()
       .trim()

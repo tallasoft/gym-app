@@ -56,6 +56,9 @@ export async function registrarVenta(tx: Tx, v: NuevaVenta) {
     const membresia = esProductoMembresia(p.nombre);
     if (!membresia && !p.activo) fail(`El producto ${p.nombre} está inactivo.`);
     const precio = d.precioUnitario ?? num(p.precio);
+    if (precio < 0 || !Number.isFinite(precio)) {
+      fail(`El precio del producto ${p.nombre} no puede ser negativo.`);
+    }
     return {
       producto: p,
       membresia,
@@ -66,6 +69,9 @@ export async function registrarVenta(tx: Tx, v: NuevaVenta) {
   });
 
   const total = round2(lineas.reduce((a, l) => a + l.subtotal, 0));
+  if (total < 0) {
+    fail("El total de la venta no puede ser negativo.");
+  }
   const totalPagado = round2(v.pagos.reduce((a, p) => a + p.monto, 0));
   if (totalPagado !== total) {
     fail(`La suma de los pagos (S/ ${totalPagado.toFixed(2)}) no coincide con el total (S/ ${total.toFixed(2)}).`);

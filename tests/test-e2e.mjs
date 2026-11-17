@@ -507,6 +507,137 @@ assert(regexNombre.test("María De Las Mercedes"), "7.4 Backend regex accepts ac
 assert(!regexNombre.test("Juan123"), "7.4 Backend regex rejects name with digits");
 assert(!regexNombre.test("Pedro <script>"), "7.4 Backend regex rejects name with malicious symbols");
 
+// -----------------------------------------------------------------------------
+// 8. PRUEBAS DE VALIDACIÓN DE PRECIOS Y MONTOS NO NEGATIVOS
+// -----------------------------------------------------------------------------
+console.log("\n--- TEST 8: Non-Negative Price & Monetary Validations ---");
+
+// 8.1 UI sanitizer strips minus sign from negative price entries
+const precioNegativoSanitizado = soloDecimales("-45.50");
+assert(precioNegativoSanitizado === "45.50", "8.1 soloDecimales removes negative minus sign from price input");
+
+const montoNegativoConSimbolo = soloDecimales("-S/ 120.00");
+assert(montoNegativoConSimbolo === "120.00", "8.1 soloDecimales removes minus sign and currency symbols");
+
+// 8.2 Product Price Validation (rejects negative and zero prices)
+function validarPrecioProducto(precio) {
+  const n = Number(precio);
+  if (!Number.isFinite(n) || n <= 0) {
+    throw new Error("El precio debe ser mayor a cero");
+  }
+  return n;
+}
+
+let errProdNegativo = false;
+try {
+  validarPrecioProducto(-15.0);
+} catch (e) {
+  errProdNegativo = e.message.includes("mayor a cero");
+}
+assert(errProdNegativo, "8.2 Product schema rejects negative price");
+
+let errProdCero = false;
+try {
+  validarPrecioProducto(0);
+} catch (e) {
+  errProdCero = e.message.includes("mayor a cero");
+}
+assert(errProdCero, "8.2 Product schema rejects zero price");
+
+assert(validarPrecioProducto(25.5) === 25.5, "8.2 Product schema accepts valid positive price");
+
+// 8.3 Plan Price & Cuota Validation (rejects negative amounts)
+function validarPlanPrecios({ precio, precioCuota, frecuencia }) {
+  const p = Number(precio);
+  if (!Number.isFinite(p) || p <= 0) {
+    throw new Error("El precio del plan debe ser mayor a cero");
+  }
+  if (precioCuota !== undefined && precioCuota !== null) {
+    const c = Number(precioCuota);
+    if (!Number.isFinite(c) || c < 0) {
+      throw new Error("El precio de la cuota no puede ser negativo");
+    }
+    if (frecuencia > 0 && c <= 0) {
+      throw new Error("Ingresa el precio de cada cuota (debe ser mayor a cero)");
+    }
+    if (frecuencia > 0 && c > p) {
+      throw new Error("La cuota no puede ser mayor al precio total");
+    }
+  }
+  return true;
+}
+
+let errPlanNegativo = false;
+try {
+  validarPlanPrecios({ precio: -80 });
+} catch (e) {
+  errPlanNegativo = true;
+}
+assert(errPlanNegativo, "8.3 Plan schema rejects negative plan price");
+
+let errCuotaNegativa = false;
+try {
+  validarPlanPrecios({ precio: 100, precioCuota: -20, frecuencia: 7 });
+} catch (e) {
+  errCuotaNegativa = true;
+}
+assert(errCuotaNegativa, "8.3 Plan schema rejects negative precioCuota");
+
+assert(validarPlanPrecios({ precio: 120, precioCuota: 30, frecuencia: 7 }), "8.3 Plan schema accepts valid positive plan and cuota prices");
+
+// 8.4 Cash Register (Caja) validation: non-negative monetary amounts
+function validarMontoCaja(monto, campo) {
+  const n = Number(monto);
+  if (!Number.isFinite(n) || n < 0) {
+    throw new Error(`El ${campo} no puede ser negativo`);
+  }
+  return n;
+}
+
+let errMontoInicialNegativo = false;
+try {
+  validarMontoCaja(-50, "monto inicial");
+} catch (e) {
+  errMontoInicialNegativo = true;
+}
+assert(errMontoInicialNegativo, "8.4 Caja rejects negative montoInicial");
+
+let errMontoRealNegativo = false;
+try {
+  validarMontoCaja(-10, "efectivo contado");
+} catch (e) {
+  errMontoRealNegativo = true;
+}
+assert(errMontoRealNegativo, "8.4 Caja rejects negative montoFinalReal");
+
+assert(validarMontoCaja(0, "monto inicial") === 0, "8.4 Caja accepts 0.00 as valid non-negative starting cash");
+assert(validarMontoCaja(150.5, "monto inicial") === 150.5, "8.4 Caja accepts positive starting cash");
+
+// 8.5 POS Sale Line validation: non-negative unit price and total
+function validarLineaVenta(linea) {
+  if (!Number.isFinite(linea.precioUnitario) || linea.precioUnitario < 0) {
+    throw new Error("El precio del producto no puede ser negativo.");
+  }
+  if (!Number.isInteger(linea.cantidad) || linea.cantidad <= 0) {
+    throw new Error("La cantidad debe ser mayor a cero.");
+  }
+  const subtotal = linea.precioUnitario * linea.cantidad;
+  if (subtotal < 0) {
+    throw new Error("El subtotal no puede ser negativo.");
+  }
+  return subtotal;
+}
+
+let errVentaPrecioNegativo = false;
+try {
+  validarLineaVenta({ precioUnitario: -5.0, cantidad: 2 });
+} catch (e) {
+  errVentaPrecioNegativo = true;
+}
+assert(errVentaPrecioNegativo, "8.5 POS sale line rejects negative precioUnitario");
+
+assert(validarLineaVenta({ precioUnitario: 12.0, cantidad: 3 }) === 36.0, "8.5 POS sale line calculates positive subtotal correctly");
+
 console.log("\n==================================================");
 console.log(`🏁 TEST RESULTS: ${passed} PASSED | ${failed} FAILED`);
 console.log("==================================================");

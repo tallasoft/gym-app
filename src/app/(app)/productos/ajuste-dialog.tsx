@@ -9,7 +9,7 @@ import { Field } from "@/components/ui/label";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Segmented } from "@/components/app/data-table";
 import { useAction } from "@/components/app/use-action";
-import { cn } from "@/lib/utils";
+import { cn, soloNumeros } from "@/lib/utils";
 import type { ProductoRow, TipoMovimiento } from "./types";
 
 const HINT: Record<TipoMovimiento, string> = {
@@ -85,11 +85,12 @@ function AjusteForm({ producto, onOpenChange }: { producto: ProductoRow; onOpenC
             error={insuficiente ? `Stock insuficiente (disponible: ${actual})` : null}
           >
             <Input
-              type="number"
+              filterMode="numeric"
+              inputMode="numeric"
               min={0}
               step={1}
               value={cantidad}
-              onChange={(e) => setCantidad(e.target.value)}
+              onChange={(e) => setCantidad(soloNumeros(e.target.value))}
               className="tabular"
               autoFocus
             />
