@@ -25,6 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn, formatMoney, round2 } from "@/lib/utils";
 import { CheckoutDialog } from "./checkout-dialog";
+import { SeguimientoDialog } from "./seguimiento-dialog";
 import { EmpresaPublicaProvider, useEmpresaPublica, type EmpresaPublica } from "./empresa-context";
 import type { CartItem, CheckoutTarget, DatosPago, PlanPublico, ProductoPublico, SliderPublico } from "./types";
 
@@ -134,6 +135,8 @@ function CatalogoContenido({
   const [tab, setTab] = React.useState<Tab>(productos.length === 0 && planes.length > 0 ? "planes" : "productos");
   const [cartOpen, setCartOpen] = React.useState(false);
   const [checkout, setCheckout] = React.useState<CheckoutTarget | null>(null);
+  const [seguimientoOpen, setSeguimientoOpen] = React.useState(false);
+  const [dniSeguimiento, setDniSeguimiento] = React.useState("");
   const empresa = useEmpresaPublica();
   const carrito = useCarrito(productos, empresa.slug);
   const contenidoRef = React.useRef<HTMLDivElement>(null);
@@ -164,6 +167,7 @@ function CatalogoContenido({
         onTab={irA}
         unidades={carrito.unidades}
         onCart={() => setCartOpen(true)}
+        onSeguimiento={() => setSeguimientoOpen(true)}
       />
 
       <Hero sliders={sliders} onTab={irA} />
@@ -191,7 +195,7 @@ function CatalogoContenido({
         )}
       </main>
 
-      <Footer />
+      <Footer onSeguimiento={() => setSeguimientoOpen(true)} />
 
       {carrito.unidades > 0 && !cartOpen && (
         <button
@@ -221,9 +225,19 @@ function CatalogoContenido({
         target={checkout}
         pago={pago}
         onOpenChange={(o) => !o && setCheckout(null)}
+        onVerSeguimiento={(dni) => {
+          setDniSeguimiento(dni);
+          setSeguimientoOpen(true);
+        }}
         onSuccess={(tipo) => {
           if (tipo === "carrito") carrito.vaciar();
         }}
+      />
+
+      <SeguimientoDialog
+        open={seguimientoOpen}
+        onOpenChange={setSeguimientoOpen}
+        dniInicial={dniSeguimiento}
       />
     </div>
   );
@@ -263,12 +277,14 @@ function Navbar({
   onTab,
   unidades,
   onCart,
+  onSeguimiento,
 }: {
   logoUrl: string | null;
   tab: Tab;
   onTab: (t: Tab) => void;
   unidades: number;
   onCart: () => void;
+  onSeguimiento: () => void;
 }) {
   const GYM = useEmpresaPublica();
   return (
@@ -302,19 +318,31 @@ function Navbar({
           ))}
         </nav>
 
-        <button
-          type="button"
-          onClick={onCart}
-          className="relative flex size-10 items-center justify-center rounded-full bg-white/10 transition hover:bg-white/20"
-          aria-label={`Carrito (${unidades})`}
-        >
-          <ShoppingCart className="size-5" />
-          {unidades > 0 && (
-            <span className="tabular absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-500 px-1 text-[11px] font-bold text-zinc-950">
-              {unidades > 99 ? "99+" : unidades}
-            </span>
-          )}
-        </button>
+        <div className="flex items-center gap-2 sm:gap-3">
+          <button
+            type="button"
+            onClick={onSeguimiento}
+            className="flex items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/20 active:scale-95"
+            title="Consultar estado de tus pedidos por DNI"
+          >
+            <PackageSearch className="size-4 text-emerald-400" />
+            <span className="hidden sm:inline">Mis pedidos</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onCart}
+            className="relative flex size-10 items-center justify-center rounded-full bg-white/10 transition hover:bg-white/20"
+            aria-label={`Carrito (${unidades})`}
+          >
+            <ShoppingCart className="size-5" />
+            {unidades > 0 && (
+              <span className="tabular absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-500 px-1 text-[11px] font-bold text-zinc-950">
+                {unidades > 99 ? "99+" : unidades}
+              </span>
+            )}
+          </button>
+        </div>
       </div>
     </header>
   );
@@ -763,7 +791,7 @@ function CartSheet({
 
 // ───────────────────────────── Footer ─────────────────────────────
 
-function Footer() {
+function Footer({ onSeguimiento }: { onSeguimiento?: () => void }) {
   const GYM = useEmpresaPublica();
   return (
     <footer className="border-t bg-zinc-950 text-zinc-400">
@@ -774,11 +802,22 @@ function Footer() {
           </span>
           <span className="font-bold tracking-[0.25em] text-white">{GYM.nombre}</span>
         </div>
-        {GYM.direccion && (
-          <p className="flex items-center gap-1.5">
-            <MapPin className="size-4" /> {GYM.direccion}
-          </p>
-        )}
+        <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm">
+          {GYM.direccion && (
+            <p className="flex items-center gap-1.5">
+              <MapPin className="size-4" /> {GYM.direccion}
+            </p>
+          )}
+          {onSeguimiento && (
+            <button
+              type="button"
+              onClick={onSeguimiento}
+              className="flex items-center gap-1.5 text-emerald-400 hover:text-emerald-300 hover:underline"
+            >
+              <PackageSearch className="size-4" /> Seguimiento de compras por DNI
+            </button>
+          )}
+        </div>
         <p>© {new Date().getFullYear()} {GYM.nombre}. Todos los derechos reservados.</p>
       </div>
     </footer>

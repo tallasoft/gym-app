@@ -10,6 +10,7 @@ import {
   ImagePlus,
   Loader2,
   MessageCircle,
+  PackageSearch,
   Receipt,
   ShieldCheck,
   Smartphone,
@@ -56,11 +57,13 @@ export function CheckoutDialog({
   pago,
   onOpenChange,
   onSuccess,
+  onVerSeguimiento,
 }: {
   target: CheckoutTarget | null;
   pago: DatosPago;
   onOpenChange: (open: boolean) => void;
   onSuccess: (tipo: CheckoutTarget["tipo"]) => void;
+  onVerSeguimiento?: (dni: string) => void;
 }) {
   // Los datos del cliente se recuerdan entre compras de la misma visita.
   const [cliente, setCliente] = React.useState<Cliente>({ dni: "", nombreCompleto: "", telefono: "", email: "" });
@@ -82,6 +85,7 @@ export function CheckoutDialog({
             enviando={enviando}
             setEnviando={setEnviando}
             onClose={() => onOpenChange(false)}
+            onVerSeguimiento={onVerSeguimiento}
             onSuccess={(c) => {
               setCliente(c);
               onSuccess(target.tipo);
@@ -101,6 +105,7 @@ function CheckoutBody({
   setEnviando,
   onClose,
   onSuccess,
+  onVerSeguimiento,
 }: {
   target: CheckoutTarget;
   pago: DatosPago;
@@ -109,6 +114,7 @@ function CheckoutBody({
   setEnviando: (v: boolean) => void;
   onClose: () => void;
   onSuccess: (cliente: Cliente) => void;
+  onVerSeguimiento?: (dni: string) => void;
 }) {
   const [form, setForm] = React.useState<Form>({ ...VACIO, ...inicial });
   const [errors, setErrors] = React.useState<Errors>({});
@@ -197,7 +203,16 @@ function CheckoutBody({
 
   const tienePago = !!(pago.yapeNumber || pago.numeroCuenta || pago.cciNumber);
 
-  if (codigo) return <Exito codigo={codigo} tipo={target.tipo} onClose={onClose} />;
+  if (codigo)
+    return (
+      <Exito
+        codigo={codigo}
+        tipo={target.tipo}
+        dni={form.dni}
+        onClose={onClose}
+        onVerSeguimiento={onVerSeguimiento}
+      />
+    );
 
   return (
     <form onSubmit={enviar} className="flex min-h-0 flex-1 flex-col" noValidate>
@@ -534,7 +549,19 @@ function ComprobanteUpload({ value, onChange }: { value: string | null; onChange
   );
 }
 
-function Exito({ codigo, tipo, onClose }: { codigo: string; tipo: CheckoutTarget["tipo"]; onClose: () => void }) {
+function Exito({
+  codigo,
+  tipo,
+  dni,
+  onClose,
+  onVerSeguimiento,
+}: {
+  codigo: string;
+  tipo: CheckoutTarget["tipo"];
+  dni: string;
+  onClose: () => void;
+  onVerSeguimiento?: (dni: string) => void;
+}) {
   return (
     <div className="flex flex-col items-center px-4 py-6 sm:px-6 sm:py-10 text-center">
       <div className="flex size-14 sm:size-16 items-center justify-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
@@ -581,9 +608,28 @@ function Exito({ codigo, tipo, onClose }: { codigo: string; tipo: CheckoutTarget
         </>
       )}
 
-      <Button className="mt-6 w-full sm:w-auto" onClick={onClose}>
-        Entendido, seguir navegando
-      </Button>
+      <div className="mt-6 flex flex-col sm:flex-row gap-2.5 w-full sm:w-auto">
+        {onVerSeguimiento && (
+          <Button
+            type="button"
+            className="w-full sm:w-auto"
+            onClick={() => {
+              onClose();
+              onVerSeguimiento(dni);
+            }}
+          >
+            <PackageSearch className="size-4 mr-1.5" />
+            Rastrear mi pedido con DNI
+          </Button>
+        )}
+        <Button
+          variant={onVerSeguimiento ? "outline" : "default"}
+          className="w-full sm:w-auto"
+          onClick={onClose}
+        >
+          Seguir navegando
+        </Button>
+      </div>
     </div>
   );
 }

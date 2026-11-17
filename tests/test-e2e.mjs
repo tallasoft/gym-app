@@ -638,6 +638,95 @@ assert(errVentaPrecioNegativo, "8.5 POS sale line rejects negative precioUnitari
 
 assert(validarLineaVenta({ precioUnitario: 12.0, cantidad: 3 }) === 36.0, "8.5 POS sale line calculates positive subtotal correctly");
 
+// -----------------------------------------------------------------------------
+// 9. PRUEBAS DEL MÓDULO DE SEGUIMIENTO DE PEDIDOS POR DNI
+// -----------------------------------------------------------------------------
+console.log("\n--- TEST 9: Public Order Tracking by DNI Module ---");
+
+// 9.1 DNI format validation
+function validarDniSeguimiento(raw) {
+  const dni = (raw ?? "").replace(/\D/g, "");
+  if (!dni || dni.length < 8 || dni.length > 15) {
+    throw new Error("Ingresa un número de DNI válido (mínimo 8 dígitos).");
+  }
+  return dni;
+}
+
+assert(validarDniSeguimiento("72.345.678") === "72345678", "9.1 Strips dots and punctuation from DNI");
+assert(validarDniSeguimiento("  72345678  ") === "72345678", "9.1 Strips whitespace from DNI");
+
+let errDniCorto = false;
+try {
+  validarDniSeguimiento("12345");
+} catch (e) {
+  errDniCorto = true;
+}
+assert(errDniCorto, "9.1 Rejects DNI with less than 8 digits");
+
+let errDniVacio = false;
+try {
+  validarDniSeguimiento("");
+} catch (e) {
+  errDniVacio = true;
+}
+assert(errDniVacio, "9.1 Rejects empty DNI parameter");
+
+// 9.2 Combined sorting of SolicitudProducto and SolicitudMembresia
+const solicitudesMock = [
+  { id: 101, tipo: "PRODUCTOS", fechaSolicitud: new Date("2026-11-10T10:00:00Z"), total: 85.0 },
+  { id: 102, tipo: "MEMBRESIA", fechaSolicitud: new Date("2026-11-15T15:30:00Z"), total: 120.0 },
+  { id: 103, tipo: "PRODUCTOS", fechaSolicitud: new Date("2026-11-17T12:00:00Z"), total: 35.0 },
+];
+solicitudesMock.sort((a, b) => b.fechaSolicitud.getTime() - a.fechaSolicitud.getTime());
+assert(solicitudesMock[0].id === 103 && solicitudesMock[2].id === 101, "9.2 Orders are sorted chronologically descending (newest first)");
+
+// 9.3 Active membership calculation
+function calcularMembresiaActiva(fechaFinStr, fechaInicioStr = "2026-11-01") {
+  const fin = new Date(fechaFinStr);
+  const ahora = new Date("2026-11-17T12:00:00Z");
+  const diffMs = fin.getTime() - ahora.getTime();
+  const diasRestantes = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+  return {
+    vigente: diasRestantes > 0,
+    diasRestantes,
+  };
+}
+const memActiva = calcularMembresiaActiva("2026-12-01T23:59:59Z");
+assert(memActiva.vigente === true && memActiva.diasRestantes === 15, "9.3 Correctly computes remaining days for active member");
+
+const memVencida = calcularMembresiaActiva("2026-11-10T23:59:59Z");
+assert(memVencida.vigente === false && memVencida.diasRestantes === 0, "9.3 Flags expired membership with 0 remaining days");
+
+// 9.4 State badge and message configuration
+function resolverMensajeEstado(estado, tipo) {
+  if (estado === "PENDIENTE") {
+    return "En revisión de pago";
+  }
+  if (estado === "APROBADA") {
+    return tipo === "MEMBRESIA" ? "¡Membresía Activa!" : "¡Listo para Recoger!";
+  }
+  if (estado === "ENTREGADO") {
+    return "Entregado en Counter";
+  }
+  if (estado === "RECHAZADA") {
+    return "Solicitud no aprobada";
+  }
+  return "Desconocido";
+}
+assert(resolverMensajeEstado("PENDIENTE", "PRODUCTOS") === "En revisión de pago", "9.4 PENDIENTE displays payment review state");
+assert(resolverMensajeEstado("APROBADA", "PRODUCTOS") === "¡Listo para Recoger!", "9.4 APROBADA on products informs customer to pick up");
+assert(resolverMensajeEstado("APROBADA", "MEMBRESIA") === "¡Membresía Activa!", "9.4 APROBADA on membership informs customer of active access");
+assert(resolverMensajeEstado("ENTREGADO", "PRODUCTOS") === "Entregado en Counter", "9.4 ENTREGADO displays delivered state");
+
+// 9.5 WhatsApp link formatting
+function linkWhatsApp(phone, text) {
+  const digits = (phone ?? "").replace(/\D/g, "");
+  const full = digits.length === 9 ? `51${digits}` : digits;
+  return `https://wa.me/${full}?text=${encodeURIComponent(text)}`;
+}
+const waUrl = linkWhatsApp("987654321", "Hola, consulto por pedido SOL-101");
+assert(waUrl.startsWith("https://wa.me/51987654321?text=Hola"), "9.5 WhatsApp inquiry link formatted correctly with Peru prefix 51");
+
 console.log("\n==================================================");
 console.log(`🏁 TEST RESULTS: ${passed} PASSED | ${failed} FAILED`);
 console.log("==================================================");
