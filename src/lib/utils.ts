@@ -36,3 +36,24 @@ export function whatsappLink(phone: string | null | undefined, text: string) {
   const full = digits.length === 9 ? `51${digits}` : digits;
   return `https://wa.me/${full}?text=${encodeURIComponent(text)}`;
 }
+
+/** Filtra el texto permitiendo únicamente dígitos numéricos (0-9). */
+export function soloNumeros(s: string): string {
+  return (s ?? "").replace(/\D/g, "");
+}
+
+/** Filtra el texto permitiendo únicamente letras (incluye tildes, diéresis y la eñe) y espacios. */
+export function soloLetras(s: string): string {
+  return (s ?? "").replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s]/g, "");
+}
+
+/** Filtra un valor decimal permitiendo únicamente dígitos y como máximo un separador decimal (punto). */
+export function soloDecimales(s: string): string {
+  const clean = (s ?? "").replace(/[^\d.,]/g, "").replace(",", ".");
+  const parts = clean.split(".");
+  if (parts.length > 2) {
+    return parts[0] + "." + parts.slice(1).join("");
+  }
+  return clean;
+}
+

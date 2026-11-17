@@ -5,6 +5,7 @@ import { ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
+import { soloNumeros } from "@/lib/utils";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 /**
@@ -76,9 +77,10 @@ export function PinDialog({
                 <Input
                   type="password"
                   inputMode="numeric"
+                  filterMode="numeric"
                   maxLength={6}
                   value={pin}
-                  onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+                  onChange={(e) => setPin(soloNumeros(e.target.value))}
                   className="font-mono tracking-[0.4em]"
                   autoFocus={!requireMotivo}
                 />

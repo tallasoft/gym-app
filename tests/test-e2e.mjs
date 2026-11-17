@@ -449,6 +449,64 @@ try {
 }
 assert(c2Abierta, "6.4 Multi-Caja scalability: independent cash register (cajaFisicaId: 2) can open concurrently");
 
+// -----------------------------------------------------------------------------
+// 7. PRUEBAS DE VALIDACIÓN DE ENTRADA (SOLO NÚMEROS Y SOLO LETRAS)
+// -----------------------------------------------------------------------------
+console.log("\n--- TEST 7: Input Sanitization & Character Type Validation ---");
+
+// Helper implementations mirroring src/lib/utils.ts
+function soloNumeros(s) {
+  return (s ?? "").replace(/\D/g, "");
+}
+function soloLetras(s) {
+  return (s ?? "").replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s]/g, "");
+}
+function soloDecimales(s) {
+  const clean = (s ?? "").replace(/[^\d.,]/g, "").replace(",", ".");
+  const parts = clean.split(".");
+  if (parts.length > 2) {
+    return parts[0] + "." + parts.slice(1).join("");
+  }
+  return clean;
+}
+
+// 7.1 soloNumeros filters out letters, spaces and symbols
+const numDni = soloNumeros("45.678.901-A");
+assert(numDni === "45678901", "7.1 soloNumeros removes letters and punctuation, leaving only digits");
+
+const numTel = soloNumeros("987 654 321");
+assert(numTel === "987654321", "7.1 soloNumeros strips spaces from telephone numbers");
+
+const numPin = soloNumeros("12a3b4!");
+assert(numPin === "1234", "7.1 soloNumeros strips alphabetic characters and symbols from PIN");
+
+// 7.2 soloLetras filters out numbers and non-letter symbols
+const nombreLimpio = soloLetras("Carlos 123 Santana!");
+assert(nombreLimpio === "Carlos  Santana", "7.2 soloLetras removes digits and special symbols");
+
+const nombreConAcentos = soloLetras("María José Ñañez Ülrich 456");
+assert(nombreConAcentos === "María José Ñañez Ülrich ", "7.2 soloLetras preserves accented vowels, ñ, ü, and spaces");
+
+const soloNumerosEnCampoLetras = soloLetras("12345678");
+assert(soloNumerosEnCampoLetras === "", "7.2 soloLetras completely blocks digits typed into text field");
+
+// 7.3 soloDecimales allows only valid numbers with at most one decimal dot
+const decimalLimpio = soloDecimales("S/ 120.50");
+assert(decimalLimpio === "120.50", "7.3 soloDecimales cleans currency symbols while keeping valid decimal");
+
+const decimalComa = soloDecimales("50,75");
+assert(decimalComa === "50.75", "7.3 soloDecimales converts comma to dot for decimal inputs");
+
+const decimalMultiplesPuntos = soloDecimales("12.34.56.78");
+assert(decimalMultiplesPuntos === "12.345678", "7.3 soloDecimales prevents multiple decimal dots");
+
+// 7.4 Backend regex validation for personal names
+const regexNombre = /^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s]+$/;
+assert(regexNombre.test("Juan Pérez"), "7.4 Backend regex accepts valid personal name");
+assert(regexNombre.test("María De Las Mercedes"), "7.4 Backend regex accepts accented compound name");
+assert(!regexNombre.test("Juan123"), "7.4 Backend regex rejects name with digits");
+assert(!regexNombre.test("Pedro <script>"), "7.4 Backend regex rejects name with malicious symbols");
+
 console.log("\n==================================================");
 console.log(`🏁 TEST RESULTS: ${passed} PASSED | ${failed} FAILED`);
 console.log("==================================================");

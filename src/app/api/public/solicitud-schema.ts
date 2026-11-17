@@ -8,7 +8,12 @@ import { validarComprobantePago } from "@/server/verificar-comprobante";
 /** Datos del cliente comunes a las solicitudes online del catálogo. */
 export const clienteSchema = z.object({
   dni: z.string().trim().regex(/^\d{8}$/, "El DNI debe tener 8 dígitos"),
-  nombreCompleto: z.string().trim().min(3, "Ingresa tu nombre completo").max(150, "El nombre es demasiado largo"),
+  nombreCompleto: z
+    .string()
+    .trim()
+    .min(3, "Ingresa tu nombre completo")
+    .max(150, "El nombre es demasiado largo")
+    .regex(/^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s]+$/, "El nombre completo solo debe contener letras"),
   telefono: z.string().trim().regex(/^\d{9}$/, "El teléfono debe tener 9 dígitos"),
   email: z
     .string()

@@ -7,7 +7,7 @@ import { Input, NativeSelect } from "@/components/ui/input";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ComprobanteFields, comprobanteValido, type ComprobanteValue } from "@/components/app/comprobante-fields";
 import { METODOS_PAGO, METODO_PAGO_LABEL, type MetodoPagoT } from "@/lib/constants";
-import { cn, formatMoney, round2 } from "@/lib/utils";
+import { cn, formatMoney, round2, soloDecimales, soloNumeros } from "@/lib/utils";
 
 const METODO_ICON: Record<MetodoPagoT, React.ElementType> = {
   EFECTIVO: Banknote,
@@ -154,8 +154,9 @@ function CheckoutForm({ onOpenChange, total, unidades, comprobante, onComprobant
                       <span className="absolute top-1/2 left-3 -translate-y-1/2 text-sm text-muted-foreground">S/</span>
                       <Input
                         inputMode="decimal"
+                        filterMode="decimal"
                         value={p.monto}
-                        onChange={(e) => update(i, { monto: e.target.value.replace(/[^\d.,]/g, "") })}
+                        onChange={(e) => update(i, { monto: soloDecimales(e.target.value) })}
                         className="tabular pl-8 text-right font-medium"
                         aria-label="Monto"
                         autoFocus={i === 0}
@@ -185,8 +186,9 @@ function CheckoutForm({ onOpenChange, total, unidades, comprobante, onComprobant
                         <span className="absolute top-1/2 left-3 -translate-y-1/2 text-xs text-muted-foreground">S/</span>
                         <Input
                           inputMode="decimal"
+                          filterMode="decimal"
                           value={recibido}
-                          onChange={(e) => setRecibido(e.target.value.replace(/[^\d.,]/g, ""))}
+                          onChange={(e) => setRecibido(soloDecimales(e.target.value))}
                           className="tabular h-8 pl-7 text-right"
                           placeholder="0.00"
                         />
@@ -214,10 +216,12 @@ function CheckoutForm({ onOpenChange, total, unidades, comprobante, onComprobant
                       <span className="text-xs font-medium text-foreground">N° de Operación:</span>
                       <div className="relative min-w-44 flex-1">
                         <Input
+                          inputMode="numeric"
+                          filterMode="numeric"
                           value={p.numeroOperacion}
-                          onChange={(e) => update(i, { numeroOperacion: e.target.value.replace(/\s+/g, "").toUpperCase() })}
+                          onChange={(e) => update(i, { numeroOperacion: soloNumeros(e.target.value) })}
                           placeholder="Ej: 12345678"
-                          className="tabular h-8 text-xs font-mono uppercase"
+                          className="tabular h-8 text-xs font-mono"
                           required
                         />
                       </div>

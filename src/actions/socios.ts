@@ -42,7 +42,12 @@ const opt = (schema: z.ZodString) =>
 
 const socioSchema = z
   .object({
-    nombreCompleto: z.string().trim().min(3, "Ingresa el nombre completo").max(150, "El nombre es demasiado largo"),
+    nombreCompleto: z
+      .string()
+      .trim()
+      .min(3, "Ingresa el nombre completo")
+      .max(150, "El nombre es demasiado largo")
+      .regex(/^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s]+$/, "El nombre solo debe contener letras"),
     dni: dniSchema,
     ruc: opt(z.string().regex(/^(10|20)\d{9}$/, "El RUC debe tener 11 dígitos y empezar con 10 o 20")),
     razonSocial: opt(z.string().max(200, "La razón social es demasiado larga")),

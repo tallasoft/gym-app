@@ -11,14 +11,14 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { useAction } from "@/components/app/use-action";
 import { TURNOS, UMBRAL_ACUMULADO_EGRESOS_SIN_PIN, UMBRAL_EGRESO_SIN_PIN } from "@/lib/constants";
 import { formatDateTime, nowLocal } from "@/lib/dates";
-import { cn, formatMoney, round2 } from "@/lib/utils";
+import { cn, formatMoney, round2, soloDecimales, soloNumeros } from "@/lib/utils";
 import { ESTADO_SESION_UI, type SesionActual } from "./types";
 
 const toNum = (s: string) => {
   const n = Number(s.replace(",", "."));
   return Number.isFinite(n) ? n : NaN;
 };
-const money = (s: string) => s.replace(/[^\d.,]/g, "");
+const money = (s: string) => soloDecimales(s);
 
 function turnoSugerido(): string {
   const h = nowLocal().getUTCHours();
@@ -128,8 +128,9 @@ export function AbrirCajaCard({
             <Field label="Monto inicial (S/)" required hint="Efectivo físico con el que inicia la caja.">
               <Input
                 inputMode="decimal"
+                filterMode="decimal"
                 value={monto}
-                onChange={(e) => setMonto(money(e.target.value))}
+                onChange={(e) => setMonto(soloDecimales(e.target.value))}
                 onFocus={(e) => e.target.select()}
                 className={cn("tabular text-right", hayDiscrepancia && "border-warning text-warning font-bold")}
                 autoFocus
@@ -168,9 +169,10 @@ export function AbrirCajaCard({
               <Input
                 type="password"
                 inputMode="numeric"
+                filterMode="numeric"
                 maxLength={6}
                 value={pin}
-                onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+                onChange={(e) => setPin(soloNumeros(e.target.value))}
                 className="font-mono tracking-[0.4em]"
                 placeholder="••••"
               />
@@ -282,8 +284,9 @@ function MovimientoForm({
         <Field label="Monto (S/)" required>
           <Input
             inputMode="decimal"
+            filterMode="decimal"
             value={monto}
-            onChange={(e) => setMonto(money(e.target.value))}
+            onChange={(e) => setMonto(soloDecimales(e.target.value))}
             placeholder="0.00"
             className="tabular text-right"
           />
@@ -314,9 +317,10 @@ function MovimientoForm({
             <Input
               type="password"
               inputMode="numeric"
+              filterMode="numeric"
               maxLength={6}
               value={pin}
-              onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+              onChange={(e) => setPin(soloNumeros(e.target.value))}
               className="font-mono tracking-[0.4em]"
             />
           </Field>
@@ -409,9 +413,10 @@ function CerrarCajaInner({ open, onOpenChange, sesion, onClosed }: CerrarProps) 
                 <span className="absolute left-4 top-1/2 -translate-y-1/2 text-lg font-bold text-muted-foreground">S/</span>
                 <Input
                   inputMode="decimal"
+                  filterMode="decimal"
                   value={contado}
                   onChange={(e) => {
-                    setContado(money(e.target.value));
+                    setContado(soloDecimales(e.target.value));
                     setConfirmar(false);
                   }}
                   placeholder="0.00"
@@ -424,9 +429,10 @@ function CerrarCajaInner({ open, onOpenChange, sesion, onClosed }: CerrarProps) 
             <Field label="Fondo que dejas para el siguiente turno (S/)" error={errFondo} hint="Efectivo que dejas en el cajón para el cambio del próximo compañero.">
               <Input
                 inputMode="decimal"
+                filterMode="decimal"
                 value={fondo}
                 onChange={(e) => {
-                  setFondo(money(e.target.value));
+                  setFondo(soloDecimales(e.target.value));
                   setConfirmar(false);
                 }}
                 placeholder="0.00"
@@ -530,8 +536,9 @@ export function CierreForzadoDialog({
               <Field label="Efectivo físico encontrado (S/)" required hint="Dinero real contado en el cajón.">
                 <Input
                   inputMode="decimal"
+                  filterMode="decimal"
                   value={contado}
-                  onChange={(e) => setContado(money(e.target.value))}
+                  onChange={(e) => setContado(soloDecimales(e.target.value))}
                   placeholder="0.00"
                   className="tabular text-right font-semibold"
                   autoFocus
@@ -540,8 +547,9 @@ export function CierreForzadoDialog({
               <Field label="Fondo dejado para nuevo turno (S/)" error={errFondo} hint="Monto con el que iniciará el nuevo cajero.">
                 <Input
                   inputMode="decimal"
+                  filterMode="decimal"
                   value={fondo}
-                  onChange={(e) => setFondo(money(e.target.value))}
+                  onChange={(e) => setFondo(soloDecimales(e.target.value))}
                   placeholder="0.00"
                   className="tabular text-right"
                 />
@@ -562,9 +570,10 @@ export function CierreForzadoDialog({
               <Input
                 type="password"
                 inputMode="numeric"
+                filterMode="numeric"
                 maxLength={6}
                 value={pin}
-                onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+                onChange={(e) => setPin(soloNumeros(e.target.value))}
                 className="font-mono tracking-[0.4em]"
               />
             </Field>

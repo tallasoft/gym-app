@@ -8,6 +8,7 @@ import { Segmented } from "@/components/app/data-table";
 import { consultarDocumento } from "@/components/app/documento-lookup";
 import { TIPO_COMPROBANTE_LABEL, type TipoComprobanteT } from "@/lib/constants";
 import { validarComprobante } from "@/lib/sunat";
+import { soloLetras, soloNumeros } from "@/lib/utils";
 import { useModulo } from "@/components/app/app-shell";
 
 export type ComprobanteValue = { tipo: TipoComprobanteT; documento: string; nombre: string };
@@ -63,10 +64,11 @@ export function ComprobanteFields({
             <div className="relative">
               <Input
                 inputMode="numeric"
+                filterMode="numeric"
                 maxLength={esFactura ? 11 : 8}
                 value={value.documento}
                 onChange={(e) => {
-                  const doc = e.target.value.replace(/\D/g, "");
+                  const doc = soloNumeros(e.target.value);
                   onChange({ ...value, documento: doc });
                   if (doc.length === (esFactura ? 11 : 8)) buscar(doc);
                 }}
@@ -79,7 +81,15 @@ export function ComprobanteFields({
             </div>
           </Field>
           <Field label={esFactura ? "Razón social" : "Nombre del cliente"} required={esFactura}>
-            <Input value={value.nombre} onChange={(e) => onChange({ ...value, nombre: e.target.value })} />
+            <Input
+              filterMode={esFactura ? undefined : "letters"}
+              value={value.nombre}
+              onChange={(e) => {
+                const nombre = esFactura ? e.target.value : soloLetras(e.target.value);
+                onChange({ ...value, nombre });
+              }}
+              placeholder={esFactura ? "Razón social de la empresa" : "Nombres y apellidos"}
+            />
           </Field>
         </div>
       )}

@@ -352,3 +352,26 @@ flowchart TD
        - Se guardan los enlaces inmutables al XML firmado (`enlaceXmlFirmado`), XML sin firmar (`enlaceXmlSinFirmar`), PDF y la constancia de recepción CDR (`enlaceCdr`).
        - Se ejecuta en la base de datos el extorno financiero en `SesionCaja`, la reposición de inventario y el registro de auditoría en `LogAnulacion`.
 
+---
+
+## 9. Restricciones y Validación de Entradas (Solo Números y Solo Letras)
+
+Para garantizar la integridad de los datos en toda la aplicación y prevenir errores de digitación o inyecciones:
+
+### 1. Campos Numéricos Estrictos (`filterMode="numeric"`)
+- **DNI**: Restringido a exactamente 8 dígitos (`^\d{8}$`).
+- **RUC**: Restringido a 11 dígitos iniciando en 10 o 20 (`^(10|20)\d{9}$`).
+- **Teléfono / Celular**: Restringido a 9 dígitos numéricos (`^\d{9}$`).
+- **PIN de Administrador**: Restringido a 4-6 dígitos (`^\d{4,6}$`).
+- **N° de Operación / Voucher**: Restringido a dígitos sin espacios ni letras (`^\d{6,15}$`).
+- **Comportamiento UI**: Se rechazan y descartan automáticamente letras, espacios y caracteres especiales tanto al teclear como al pegar texto.
+
+### 2. Campos Decimales Monetarios (`filterMode="decimal"`)
+- **Montos en Caja y POS**: Admite únicamente dígitos y como máximo un único separador decimal (punto).
+- Normaliza comas a puntos y previene formatos inválidos como `12.34.56`.
+
+### 3. Campos Alfabéticos Estrictos (`filterMode="letters"`)
+- **Nombre Completo / Nombre de Cliente**: Solo admite letras del alfabeto (incluyendo vocales con tildes `á, é, í, ó, ú, Á, É, Í, Ó, Ú`, la diéresis `ü, Ü`, y la letra `ñ, Ñ`) y espacios.
+- **Validación Backend (Zod)**: Esquema `regex(/^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s]+$/)` que rechaza cualquier nombre que contenga números o símbolos extraños.
+
+

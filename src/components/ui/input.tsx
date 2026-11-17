@@ -1,7 +1,24 @@
 import * as React from "react";
-import { cn } from "@/lib/utils";
+import { cn, soloNumeros, soloLetras, soloDecimales } from "@/lib/utils";
 
-function Input({ className, type, ...props }: React.ComponentProps<"input">) {
+export type InputFilterMode = "numeric" | "letters" | "decimal";
+
+export interface InputProps extends React.ComponentProps<"input"> {
+  filterMode?: InputFilterMode;
+}
+
+function Input({ className, type, filterMode, onChange, ...props }: InputProps) {
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (filterMode === "numeric") {
+      e.target.value = soloNumeros(e.target.value);
+    } else if (filterMode === "letters") {
+      e.target.value = soloLetras(e.target.value);
+    } else if (filterMode === "decimal") {
+      e.target.value = soloDecimales(e.target.value);
+    }
+    onChange?.(e);
+  };
+
   return (
     <input
       type={type}
@@ -10,6 +27,7 @@ function Input({ className, type, ...props }: React.ComponentProps<"input">) {
         "flex h-10 w-full min-w-0 rounded-xl border border-input bg-card px-3.5 py-1.5 text-sm shadow-2xs transition-[color,box-shadow,border-color] duration-150 outline-none placeholder:text-muted-foreground file:border-0 file:bg-transparent file:text-sm file:font-medium disabled:cursor-not-allowed disabled:opacity-40 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 aria-invalid:border-destructive aria-invalid:ring-destructive/20",
         className,
       )}
+      onChange={filterMode ? handleChange : onChange}
       {...props}
     />
   );

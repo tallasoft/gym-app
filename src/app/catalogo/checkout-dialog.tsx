@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
-import { cn, formatMoney, round2 } from "@/lib/utils";
+import { cn, formatMoney, round2, soloLetras, soloNumeros } from "@/lib/utils";
 import type { CheckoutTarget, DatosPago } from "./types";
 import { conEmpresa, useEmpresaPublica } from "./empresa-context";
 
@@ -294,8 +294,9 @@ function CheckoutBody({
                     autoComplete="off"
                     placeholder="8 dígitos"
                     className="h-10 sm:h-9 text-base sm:text-sm"
+                    filterMode="numeric"
                     onChange={(e) => {
-                      const v = e.target.value.replace(/\D/g, "").slice(0, 8);
+                      const v = soloNumeros(e.target.value).slice(0, 8);
                       set("dni", v);
                       if (v.length === 8) void autocompletar(v);
                     }}
@@ -306,13 +307,14 @@ function CheckoutBody({
               <Field label="Nombre completo" htmlFor="co-nombre" required error={errors.nombreCompleto}>
                 <Input
                   id="co-nombre"
+                  filterMode="letters"
                   value={form.nombreCompleto}
                   maxLength={150}
                   aria-invalid={!!errors.nombreCompleto}
                   autoComplete="name"
                   placeholder="Tu nombre y apellido"
                   className="h-10 sm:h-9 text-base sm:text-sm"
-                  onChange={(e) => set("nombreCompleto", e.target.value)}
+                  onChange={(e) => set("nombreCompleto", soloLetras(e.target.value))}
                 />
               </Field>
             </div>
@@ -321,13 +323,14 @@ function CheckoutBody({
                 <Input
                   id="co-tel"
                   inputMode="tel"
+                  filterMode="numeric"
                   maxLength={9}
                   value={form.telefono}
                   aria-invalid={!!errors.telefono}
                   autoComplete="tel-national"
                   placeholder="9XXXXXXXX"
                   className="h-10 sm:h-9 text-base sm:text-sm"
-                  onChange={(e) => set("telefono", e.target.value.replace(/\D/g, "").slice(0, 9))}
+                  onChange={(e) => set("telefono", soloNumeros(e.target.value).slice(0, 9))}
                 />
               </Field>
               <Field label="Correo electrónico" htmlFor="co-email" required error={errors.email} hint="Aquí recibirás el código de entrega.">
@@ -354,13 +357,14 @@ function CheckoutBody({
               <Input
                 id="co-op"
                 inputMode="numeric"
+                filterMode="numeric"
                 maxLength={15}
                 value={form.numeroOperacion}
                 aria-invalid={!!errors.numeroOperacion}
                 autoComplete="off"
                 placeholder="Ej. 123456"
                 className="h-10 sm:h-9 text-base sm:text-sm"
-                onChange={(e) => set("numeroOperacion", e.target.value.replace(/\D/g, "").slice(0, 15))}
+                onChange={(e) => set("numeroOperacion", soloNumeros(e.target.value).slice(0, 15))}
               />
             </Field>
             <Field label="Captura del pago" required error={errors.comprobanteUrl}>

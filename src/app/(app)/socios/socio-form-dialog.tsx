@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toISODate, today } from "@/lib/dates";
+import { soloLetras, soloNumeros } from "@/lib/utils";
 
 export type SocioFormValue = {
   id: number;
@@ -147,12 +148,13 @@ export function SocioFormDialog({
                     <Input
                       id="dni"
                       inputMode="numeric"
+                      filterMode="numeric"
                       maxLength={8}
                       autoFocus={!editing}
                       value={form.dni}
                       aria-invalid={!!err("dni")}
                       onChange={(e) => {
-                        const v = e.target.value.replace(/\D/g, "");
+                        const v = soloNumeros(e.target.value);
                         set("dni", v);
                         if (v.length === 8 && v !== socio?.dni) buscar("dni", v);
                       }}
@@ -165,9 +167,10 @@ export function SocioFormDialog({
                 <Field label="Nombre completo" htmlFor="nombre" required error={err("nombreCompleto")}>
                   <Input
                     id="nombre"
+                    filterMode="letters"
                     value={form.nombreCompleto}
                     aria-invalid={!!err("nombreCompleto")}
-                    onChange={(e) => set("nombreCompleto", e.target.value)}
+                    onChange={(e) => set("nombreCompleto", soloLetras(e.target.value))}
                     placeholder="Apellidos y nombres"
                     className="uppercase placeholder:normal-case"
                   />
@@ -179,11 +182,12 @@ export function SocioFormDialog({
                     <Input
                       id="ruc"
                       inputMode="numeric"
+                      filterMode="numeric"
                       maxLength={11}
                       value={form.ruc}
                       aria-invalid={!!err("ruc")}
                       onChange={(e) => {
-                        const v = e.target.value.replace(/\D/g, "");
+                        const v = soloNumeros(e.target.value);
                         set("ruc", v);
                         if (v.length === 11 && v !== socio?.ruc) buscar("ruc", v);
                       }}
@@ -212,10 +216,11 @@ export function SocioFormDialog({
                   <Input
                     id="tel"
                     inputMode="tel"
+                    filterMode="numeric"
                     maxLength={9}
                     value={form.telefono}
                     aria-invalid={!!err("telefono")}
-                    onChange={(e) => set("telefono", e.target.value.replace(/\D/g, ""))}
+                    onChange={(e) => set("telefono", soloNumeros(e.target.value))}
                     placeholder="9xxxxxxxx"
                   />
                 </Field>
