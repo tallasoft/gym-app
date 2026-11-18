@@ -10,6 +10,7 @@ import { dniSchema } from "@/lib/validation";
 import { MAX_MUESTRAS_ROSTRO } from "@/lib/rostro";
 import { empresaActual } from "@/lib/tenant";
 import { verificarLimite } from "@/server/limites";
+import { registrarHistorialEstadoSocio } from "@/server/socios-historial";
 
 /** Búsqueda rápida de socios por nombre o DNI (paleta de comandos y selectores). */
 export async function buscarSociosRapido(q: string, soloActivos = false) {
@@ -137,19 +138,64 @@ export async function actualizarSocio(id: number, input: SocioInput) {
   });
 }
 
-export async function setEstadoSocio(id: number, estado: "ACTIVO" | "INACTIVO") {
+const estadoSocioSchema = z.object({
+  id: z.coerce.number().int().positive(),
+  estado: z.enum(["ACTIVO", "INACTIVO"]),
+  motivo: z.string().trim().optional().nullable(),
+  detalle: z.string().trim().max(500, "El detalle es demasiado largo").optional().nullable(),
+});
+
+export type SetEstadoSocioInput = z.input<typeof estadoSocioSchema>;
+
+export async function setEstadoSocio(
+  inputOrId: number | SetEstadoSocioInput,
+  estadoLegacy?: "ACTIVO" | "INACTIVO",
+  motivoLegacy?: string | null,
+  detalleLegacy?: string | null,
+) {
   return run(async () => {
-    const user = await requireUser(estado === "INACTIVO" ? "socios:eliminar" : "socios:editar");
-    const parsed = z.enum(["ACTIVO", "INACTIVO"]).parse(estado);
-    const socio = await prisma.socio.findUnique({ where: { id }, select: { id: true, estado: true } });
-    if (!socio) fail("Socio no encontrado.");
-    if (parsed === "ACTIVO" && socio.estado !== "ACTIVO") await verificarLimite("socios");
-    await prisma.socio.update({
-      where: { id },
-      data: { estado: parsed, modificadoPor: user.username, fechaModificacion: nowLocal() },
+    const input =
+      typeof inputOrId === "number"
+        ? { id: inputOrId, estado: estadoLegacy!, motivo: motivoLegacy, detalle: detalleLegacy }
+        : inputOrId;
+
+    const d = estadoSocioSchema.parse(input);
+    const user = await requireUser(d.estado === "INACTIVO" ? "socios:eliminar" : "socios:editar");
+    const socio = await prisma.socio.findUnique({
+      where: { id: d.id },
+      select: { id: true, estado: true, empresaId: true },
     });
+    if (!socio) fail("Socio no encontrado.");
+
+    if (d.estado === "INACTIVO") {
+      if (!d.motivo?.trim()) {
+        fail("Debes indicar obligatoriamente el motivo de la desactivación.");
+      }
+      if (d.motivo === "OTRO" && (!d.detalle || d.detalle.trim().length < 3)) {
+        fail("Debes especificar el detalle cuando seleccionas 'Otro motivo'.");
+      }
+    }
+
+    if (d.estado === "ACTIVO" && socio.estado !== "ACTIVO") {
+      await verificarLimite("socios");
+    }
+
+    await prisma.socio.update({
+      where: { id: d.id },
+      data: { estado: d.estado, modificadoPor: user.username, fechaModificacion: nowLocal() },
+    });
+
+    await registrarHistorialEstadoSocio({
+      empresaId: socio.empresaId,
+      socioId: socio.id,
+      estado: d.estado,
+      motivo: d.estado === "INACTIVO" ? d.motivo! : (d.motivo || "REACTIVACION"),
+      detalle: d.detalle?.trim() || null,
+      modificadoPor: user.username,
+    });
+
     revalidatePath("/socios");
-    revalidatePath(`/socios/${id}`);
+    revalidatePath(`/socios/${d.id}`);
   });
 }
 

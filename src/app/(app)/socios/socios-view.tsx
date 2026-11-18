@@ -33,9 +33,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ESTADO_SUSCRIPCION_UI, type EstadoSuscripcionT } from "@/lib/estado";
 import { formatDate } from "@/lib/dates";
-import { formatNumber, initials, whatsappLink } from "@/lib/utils";
+import { cn, formatNumber, initials, whatsappLink } from "@/lib/utils";
 import { SocioFormDialog, type SocioFormValue } from "./socio-form-dialog";
-import { ConfirmDialog } from "./confirm-dialog";
+import { InactivarSocioDialog } from "./inactivar-socio-dialog";
+import { labelMotivoInactivacion, esMotivoAlerta } from "@/lib/socios-constants";
 
 export type SocioRow = {
   id: number;
@@ -50,6 +51,8 @@ export type SocioRow = {
   fechaCreacion: Date | null;
   rostro: boolean;
   plan: { suscripcionId: number; nombre: string; fechaFin: Date; estado: EstadoSuscripcionT } | null;
+  motivoInactivacion?: string | null;
+  detalleInactivacion?: string | null;
 };
 
 type Filtro = "todos" | "activos" | "inactivos";
@@ -91,13 +94,20 @@ export function SociosView({ socios }: { socios: SocioRow[] }) {
     setFormOpen(true);
   }
 
-  function confirmToggle() {
-    if (!toggle) return;
-    const nuevo = toggle.estado === "ACTIVO" ? "INACTIVO" : "ACTIVO";
-    exec(() => setEstadoSocio(toggle.id, nuevo), {
-      success: nuevo === "ACTIVO" ? "Socio reactivado" : "Socio desactivado",
-      onSuccess: () => setToggle(null),
-    });
+  function handleConfirmEstado(data: { id: number; estado: "ACTIVO" | "INACTIVO"; motivo?: string; detalle?: string }) {
+    exec(
+      () =>
+        setEstadoSocio({
+          id: data.id,
+          estado: data.estado,
+          motivo: data.motivo,
+          detalle: data.detalle,
+        }),
+      {
+        success: data.estado === "ACTIVO" ? "Socio reactivado" : "Socio desactivado",
+        onSuccess: () => setToggle(null),
+      },
+    );
   }
 
   const columns: Column<SocioRow>[] = [
@@ -117,9 +127,22 @@ export function SociosView({ socios }: { socios: SocioRow[] }) {
                 </Tooltip>
               )}
             </p>
-            <p className="text-xs text-muted-foreground">
-              Desde {s.fechaCreacion ? formatDate(s.fechaCreacion) : "—"}
-            </p>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+              <span>Desde {s.fechaCreacion ? formatDate(s.fechaCreacion) : "—"}</span>
+              {s.estado === "INACTIVO" && s.motivoInactivacion && (
+                <span
+                  className={cn(
+                    "inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium border",
+                    esMotivoAlerta(s.motivoInactivacion)
+                      ? "border-destructive/40 bg-destructive/10 text-destructive font-semibold"
+                      : "border-muted bg-muted/60 text-muted-foreground",
+                  )}
+                  title={s.detalleInactivacion || undefined}
+                >
+                  {labelMotivoInactivacion(s.motivoInactivacion)}
+                </span>
+              )}
+            </div>
           </div>
         </div>
       ),
@@ -302,27 +325,12 @@ export function SociosView({ socios }: { socios: SocioRow[] }) {
         }}
       />
 
-      <ConfirmDialog
+      <InactivarSocioDialog
+        socio={toggle}
         open={!!toggle}
         onOpenChange={(o) => !o && setToggle(null)}
-        title={toggle?.estado === "ACTIVO" ? "Desactivar socio" : "Reactivar socio"}
-        destructive={toggle?.estado === "ACTIVO"}
-        confirmLabel={toggle?.estado === "ACTIVO" ? "Desactivar" : "Reactivar"}
         pending={pending}
-        onConfirm={confirmToggle}
-        description={
-          toggle?.estado === "ACTIVO" ? (
-            <>
-              <strong className="text-foreground">{toggle?.nombreCompleto}</strong> no podrá recibir nuevos planes hasta que sea
-              reactivado. Su historial se conserva.
-            </>
-          ) : (
-            <>
-              <strong className="text-foreground">{toggle?.nombreCompleto}</strong> volverá a estar disponible para ventas y control
-              de acceso.
-            </>
-          )
-        }
+        onConfirm={handleConfirmEstado}
       />
     </div>
   );

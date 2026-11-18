@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { plain } from "@/lib/serialize";
 import { addDays, today } from "@/lib/dates";
 import { estadoSuscripcion } from "@/lib/estado";
+import { obtenerUltimoMotivoInactivacion } from "@/server/socios-historial";
 import { SocioDetailView } from "./socio-detail-view";
 
 export async function generateMetadata({ params }: PageProps<"/socios/[id]">) {
@@ -36,7 +37,7 @@ export default async function SocioDetailPage({ params }: PageProps<"/socios/[id
 
   const desde30 = addDays(today(), -29);
 
-  const [suscripciones, pagos, asistencias, asistencias30] = await Promise.all([
+  const [suscripciones, pagos, asistencias, asistencias30, ultimoMotivo] = await Promise.all([
     prisma.suscripcion.findMany({
       where: { socioId: id },
       orderBy: [{ fechaInicio: "desc" }, { id: "desc" }],
@@ -65,6 +66,7 @@ export default async function SocioDetailPage({ params }: PageProps<"/socios/[id
       select: { id: true, fechaHoraIngreso: true },
     }),
     prisma.asistencia.count({ where: { socioId: id, fechaHoraIngreso: { gte: desde30 } } }),
+    obtenerUltimoMotivoInactivacion(id).catch(() => null),
   ]);
 
   const { faceDescriptor, ...datos } = socio;
@@ -100,6 +102,7 @@ export default async function SocioDetailPage({ params }: PageProps<"/socios/[id
       actualId={actual?.id ?? null}
       pagos={plain(pagos)}
       asistencias={asistencias}
+      ultimoMotivo={plain(ultimoMotivo)}
       resumen={{
         totalPagado,
         asistencias30,

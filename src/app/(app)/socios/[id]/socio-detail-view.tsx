@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import {
+  AlertTriangle,
   ArrowLeft,
   CalendarCheck,
   CalendarClock,
@@ -15,6 +16,7 @@ import {
   Pencil,
   Phone,
   ScanFace,
+  ShieldAlert,
   Snowflake,
   Trash2,
   Wallet,
@@ -32,7 +34,8 @@ import { Avatar, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/u
 import { ESTADO_SUSCRIPCION_UI, type EstadoSuscripcionT } from "@/lib/estado";
 import { daysBetween, formatDate, formatDateTime, formatTime, today } from "@/lib/dates";
 import { METODO_PAGO_LABEL, TIPO_COMPROBANTE_LABEL, type MetodoPagoT, type TipoComprobanteT } from "@/lib/constants";
-import { formatMoney, initials, whatsappLink } from "@/lib/utils";
+import { cn, formatMoney, initials, whatsappLink } from "@/lib/utils";
+import { labelMotivoInactivacion, esMotivoAlerta } from "@/lib/socios-constants";
 import { SocioFormDialog } from "../socio-form-dialog";
 import { ConfirmDialog } from "../confirm-dialog";
 import { FaceEnrollDialog } from "./face-enroll-dialog";
@@ -97,6 +100,7 @@ export function SocioDetailView({
   actualId,
   pagos,
   asistencias,
+  ultimoMotivo,
   resumen,
 }: {
   socio: SocioDetalle;
@@ -105,6 +109,15 @@ export function SocioDetailView({
   actualId: number | null;
   pagos: PagoItem[];
   asistencias: { id: number; fechaHoraIngreso: Date }[];
+  ultimoMotivo?: {
+    id: number;
+    socio_id: number;
+    estado: string;
+    motivo: string;
+    detalle: string | null;
+    modificado_por: string;
+    fecha: Date | string;
+  } | null;
   resumen: { totalPagado: number; asistencias30: number; ultimoIngreso: Date | null };
 }) {
   const can = useCan();
@@ -221,8 +234,11 @@ export function SocioDetailView({
                 Activo
               </Badge>
             ) : (
-              <Badge tone="muted" dot>
-                Inactivo
+              <Badge
+                tone={esMotivoAlerta(ultimoMotivo?.motivo) ? "danger" : "muted"}
+                dot
+              >
+                Inactivo {ultimoMotivo ? `· ${labelMotivoInactivacion(ultimoMotivo.motivo)}` : ""}
               </Badge>
             )}
             {muestrasRostro > 0 && (
@@ -277,6 +293,42 @@ export function SocioDetailView({
           )}
         </div>
       </div>
+
+      {/* Banner de motivo de desactivación */}
+      {!activo && ultimoMotivo && (
+        <div
+          className={cn(
+            "flex items-start gap-3 rounded-xl border p-4 text-xs sm:text-sm shadow-2xs",
+            esMotivoAlerta(ultimoMotivo.motivo)
+              ? "border-destructive/40 bg-destructive/10 text-destructive"
+              : "border-muted bg-muted/40 text-muted-foreground",
+          )}
+        >
+          {esMotivoAlerta(ultimoMotivo.motivo) ? (
+            <ShieldAlert className="size-5 shrink-0 text-destructive mt-0.5" />
+          ) : (
+            <AlertTriangle className="size-5 shrink-0 text-muted-foreground mt-0.5" />
+          )}
+          <div className="space-y-1">
+            <p className="font-semibold text-foreground text-sm flex items-center gap-2">
+              <span>Socio Desactivado: {labelMotivoInactivacion(ultimoMotivo.motivo)}</span>
+              {esMotivoAlerta(ultimoMotivo.motivo) && (
+                <span className="rounded bg-destructive px-1.5 py-0.5 text-[10px] font-bold text-destructive-foreground uppercase tracking-wide">
+                  Alerta para recepción
+                </span>
+              )}
+            </p>
+            {ultimoMotivo.detalle && (
+              <p className="text-foreground/90 leading-relaxed font-medium bg-background/50 rounded-lg p-2 border border-border/50">
+                "{ultimoMotivo.detalle}"
+              </p>
+            )}
+            <p className="text-xs text-muted-foreground pt-0.5">
+              Registrado por <strong>{ultimoMotivo.modificado_por}</strong> el {formatDateTime(ultimoMotivo.fecha)}.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Resumen */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

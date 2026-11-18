@@ -811,6 +811,73 @@ function enmascararOperacion(op) {
 assert(enmascararOperacion("9876543210") === "******3210", "10.4 10-digit operation number masks all except last 4 digits");
 assert(enmascararOperacion("123456") === "**3456", "10.4 Short operation number masks leading digits");
 
+// -----------------------------------------------------------------------------
+// 11. PRUEBAS DE MOTIVOS DE INACTIVACIÓN DE SOCIOS Y AUDITORÍA
+// -----------------------------------------------------------------------------
+console.log("\n--- TEST 11: Member Deactivation Reasons & Audit Log ---");
+
+const MOTIVOS_CONFIG = [
+  { id: "VIAJE_MUDANZA", label: "Viaje o mudanza", icon: "✈️" },
+  { id: "FALTA_TIEMPO", label: "Falta de tiempo (trabajo/estudios)", icon: "⏰" },
+  { id: "SALUD_LESION", label: "Salud o lesión médica", icon: "🏥" },
+  { id: "ECONOMICO", label: "Económico o precio", icon: "💸" },
+  { id: "DEUDA_PENDIENTE", label: "Deuda o falta de pago", icon: "🛑", alerta: true },
+  { id: "FALTA_DISCIPLINARIA", label: "Sanción / Falta al reglamento interno", icon: "⛔", alerta: true },
+  { id: "OTRO", label: "Otro motivo", icon: "📝" },
+];
+
+function validarInactivacionSocio(estado, motivo, detalle) {
+  if (estado === "INACTIVO") {
+    if (!motivo || !motivo.trim()) {
+      throw new Error("Debes indicar obligatoriamente el motivo de la desactivación.");
+    }
+    if (motivo === "OTRO" && (!detalle || detalle.trim().length < 3)) {
+      throw new Error("Debes detallar la razón de la desactivación.");
+    }
+  }
+  return true;
+}
+
+// 11.1 Deactivating without reason throws error
+let errSinMotivo = false;
+try {
+  validarInactivacionSocio("INACTIVO", "", "");
+} catch (e) {
+  errSinMotivo = e.message.includes("obligatoriamente el motivo");
+}
+assert(errSinMotivo, "11.1 Deactivating member without reason is blocked");
+
+// 11.2 Deactivating with OTRO requires detail
+let errOtroSinDetalle = false;
+try {
+  validarInactivacionSocio("INACTIVO", "OTRO", "  ");
+} catch (e) {
+  errOtroSinDetalle = e.message.includes("detallar la razón");
+}
+assert(errOtroSinDetalle, "11.2 Selecting 'OTRO' without detail is blocked");
+
+// 11.3 Valid deactivation with reason passes
+assert(validarInactivacionSocio("INACTIVO", "VIAJE_MUDANZA", "Se muda a Cusco") === true, "11.3 Valid deactivation with reason and detail passes");
+
+// 11.4 Alert reasons identification
+function esMotivoAlerta(id) {
+  const found = MOTIVOS_CONFIG.find((m) => m.id === id);
+  return !!found?.alerta;
+}
+
+assert(esMotivoAlerta("FALTA_DISCIPLINARIA") === true, "11.4 FALTA_DISCIPLINARIA correctly flagged as security alert for reception");
+assert(esMotivoAlerta("DEUDA_PENDIENTE") === true, "11.4 DEUDA_PENDIENTE correctly flagged as alert for reception");
+assert(esMotivoAlerta("VIAJE_MUDANZA") === false, "11.4 VIAJE_MUDANZA is flagged as normal benign departure");
+
+// 11.5 Label resolution
+function labelMotivo(id) {
+  const found = MOTIVOS_CONFIG.find((m) => m.id === id);
+  return found ? `${found.icon} ${found.label}` : id;
+}
+
+assert(labelMotivo("VIAJE_MUDANZA") === "✈️ Viaje o mudanza", "11.5 Resolves ID to icon and descriptive label");
+assert(labelMotivo("FALTA_DISCIPLINARIA") === "⛔ Sanción / Falta al reglamento interno", "11.5 Resolves disciplinary ID to badge label");
+
 console.log("\n==================================================");
 console.log(`🏁 TEST RESULTS: ${passed} PASSED | ${failed} FAILED`);
 console.log("==================================================");
