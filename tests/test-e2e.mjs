@@ -727,6 +727,90 @@ function linkWhatsApp(phone, text) {
 const waUrl = linkWhatsApp("987654321", "Hola, consulto por pedido SOL-101");
 assert(waUrl.startsWith("https://wa.me/51987654321?text=Hola"), "9.5 WhatsApp inquiry link formatted correctly with Peru prefix 51");
 
+// -----------------------------------------------------------------------------
+// 10. PRUEBAS DE BLINDAJE DE AUTENTICACIÓN Y SEGURIDAD
+// -----------------------------------------------------------------------------
+console.log("\n--- TEST 10: Authentication Hardening & Security Audit Checks ---");
+
+// 10.1 Simulación de Bloqueo de Cuenta tras 5 intentos fallidos
+class AuthLockoutSimulator {
+  constructor(maxFails = 5, lockMinutes = 15) {
+    this.maxFails = maxFails;
+    this.lockMinutes = lockMinutes;
+    this.fails = new Map();
+  }
+
+  isLocked(userKey, now = Date.now()) {
+    const entry = this.fails.get(userKey);
+    if (!entry) return false;
+    return entry.lockedUntil > now;
+  }
+
+  recordFailure(userKey, now = Date.now()) {
+    const entry = this.fails.get(userKey) ?? { count: 0, lockedUntil: 0 };
+    const newCount = entry.count + 1;
+    if (newCount >= this.maxFails) {
+      this.fails.set(userKey, {
+        count: 0,
+        lockedUntil: now + this.lockMinutes * 60 * 1000,
+      });
+      return { locked: true, minutes: this.lockMinutes };
+    }
+    this.fails.set(userKey, { count: newCount, lockedUntil: 0 });
+    return { locked: false, remainingAttempts: this.maxFails - newCount };
+  }
+
+  reset(userKey) {
+    this.fails.delete(userKey);
+  }
+}
+
+const sim = new AuthLockoutSimulator(5, 15);
+const victim = "the-jungle:admin";
+
+// 4 initial failed attempts
+for (let i = 1; i <= 4; i++) {
+  const res = sim.recordFailure(victim);
+  assert(res.locked === false, `10.1 Attempt ${i} fails but account is not yet locked`);
+}
+assert(sim.isLocked(victim) === false, "10.1 Account remains active after 4 failures");
+
+// 5th failed attempt locks the account
+const fifthAttempt = sim.recordFailure(victim);
+assert(fifthAttempt.locked === true, "10.1 5th consecutive failure triggers 15-minute account lockout");
+assert(sim.isLocked(victim) === true, "10.1 Account is reported locked for next attempts");
+
+// Successful login resets counter
+const legitimateUser = "the-jungle:cajero1";
+sim.recordFailure(legitimateUser);
+sim.recordFailure(legitimateUser);
+sim.reset(legitimateUser);
+assert(sim.isLocked(legitimateUser) === false && !sim.fails.has(legitimateUser), "10.2 Successful credentials reset failed attempts");
+
+// 10.3 Privacy Name Masking (anti-scraping)
+function enmascararNombre(nombre) {
+  if (!nombre?.trim()) return null;
+  return nombre
+    .trim()
+    .split(/\s+/)
+    .map((palabra) => (palabra.length <= 1 ? palabra : palabra[0] + "***"))
+    .join(" ");
+}
+
+assert(enmascararNombre("JUAN CARLOS PEREZ GOMEZ") === "J*** C*** P*** G***", "10.3 Full personal name is masked into initials");
+assert(enmascararNombre("ANA DE LA VEGA") === "A*** D*** L*** V***", "10.3 Multi-word compound names masked for privacy");
+
+// 10.4 Bank Operation Masking (anti-phishing)
+function enmascararOperacion(op) {
+  if (!op) return null;
+  const clean = String(op).trim();
+  if (clean.length <= 4) return "****";
+  return "*".repeat(clean.length - 4) + clean.slice(-4);
+}
+
+assert(enmascararOperacion("9876543210") === "******3210", "10.4 10-digit operation number masks all except last 4 digits");
+assert(enmascararOperacion("123456") === "**3456", "10.4 Short operation number masks leading digits");
+
 console.log("\n==================================================");
 console.log(`🏁 TEST RESULTS: ${passed} PASSED | ${failed} FAILED`);
 console.log("==================================================");

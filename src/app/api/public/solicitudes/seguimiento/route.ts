@@ -7,6 +7,24 @@ import { soloNumeros } from "@/lib/utils";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+/** Enmascara un nombre personal para privacidad: "JUAN CARLOS PEREZ GOMEZ" -> "J*** C*** P*** G***" */
+function enmascararNombre(nombre: string | null | undefined): string | null {
+  if (!nombre?.trim()) return null;
+  return nombre
+    .trim()
+    .split(/\s+/)
+    .map((palabra) => (palabra.length <= 1 ? palabra : palabra[0] + "***"))
+    .join(" ");
+}
+
+/** Enmascara el número de operación bancario para evitar phishing: "12345678" -> "******5678" */
+function enmascararOperacion(op: string | null | undefined): string | null {
+  if (!op) return null;
+  const clean = op.trim();
+  if (clean.length <= 4) return "****";
+  return "*".repeat(clean.length - 4) + clean.slice(-4);
+}
+
 export type ItemSeguimiento = {
   nombre: string;
   cantidad: number;
@@ -139,8 +157,8 @@ export async function GET(req: Request) {
         estado: p.estado,
         fechaSolicitud: p.fechaSolicitud.toISOString(),
         total: Number(p.total),
-        numeroOperacion: p.numeroOperacion,
-        clienteNombre: p.nombreCompleto,
+        numeroOperacion: enmascararOperacion(p.numeroOperacion),
+        clienteNombre: enmascararNombre(p.nombreCompleto) || "Cliente",
         items: p.items.map((i) => {
           const pu = Number(i.precioUnitario);
           return {
@@ -164,8 +182,8 @@ export async function GET(req: Request) {
         estado: m.estado,
         fechaSolicitud: m.fechaSolicitud.toISOString(),
         total: precio,
-        numeroOperacion: m.numeroOperacion,
-        clienteNombre: m.nombreCompleto,
+        numeroOperacion: enmascararOperacion(m.numeroOperacion),
+        clienteNombre: enmascararNombre(m.nombreCompleto) || "Cliente",
         planNombre: m.membresia.nombre,
         duracionDias: m.membresia.duracionDias,
         items: [
@@ -198,11 +216,10 @@ export async function GET(req: Request) {
       };
     }
 
-    // Determinar nombre del cliente más reciente
-    const nombreCliente =
-      socio?.nombreCompleto ||
-      pedidos[0]?.clienteNombre ||
-      null;
+    // Determinar nombre del cliente más reciente (enmascarado para privacidad)
+    const nombreCliente = enmascararNombre(
+      socio?.nombreCompleto || pedidos[0]?.clienteNombre || null,
+    );
 
     const respuesta: RespuestaSeguimiento = {
       dni,

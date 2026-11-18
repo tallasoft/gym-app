@@ -23,6 +23,51 @@ const loginSchema = z.object({
 
 const ERROR_CREDENCIALES = "Usuario o contraseña incorrectos.";
 
+// Hash bcrypt ficticio estático para mitigar Timing Attacks (mismo coste computacional de verificación)
+const DUMMY_HASH = "$2a$10$7EqJtq98hPqEX7fNZaFWoO6gYn3eP5a.iV4E6L4u3v6fH.9A0q1aG";
+const MAX_FALLOS_LOGIN = 5;
+const MINUTOS_BLOQUEO = 15;
+
+// Mapa en memoria para bloqueo de cuentas por ataques de fuerza bruta (clave: slug:username)
+const fallosLoginMap = new Map<string, { count: number; bloqueadoHasta: number }>();
+
+function chequearBloqueoCuenta(claveUsuario: string): { bloqueado: boolean; minutosRestantes: number } {
+  const now = Date.now();
+  if (fallosLoginMap.size > 2000) {
+    for (const [k, v] of fallosLoginMap) {
+      if (v.bloqueadoHasta < now && v.count === 0) fallosLoginMap.delete(k);
+    }
+  }
+  const entry = fallosLoginMap.get(claveUsuario);
+  if (!entry) return { bloqueado: false, minutosRestantes: 0 };
+  if (entry.bloqueadoHasta > now) {
+    const mins = Math.max(1, Math.ceil((entry.bloqueadoHasta - now) / 60000));
+    return { bloqueado: true, minutosRestantes: mins };
+  }
+  return { bloqueado: false, minutosRestantes: 0 };
+}
+
+function registrarIntentoFallido(claveUsuario: string) {
+  const now = Date.now();
+  const entry = fallosLoginMap.get(claveUsuario) ?? { count: 0, bloqueadoHasta: 0 };
+  const nuevoConteo = entry.count + 1;
+  if (nuevoConteo >= MAX_FALLOS_LOGIN) {
+    fallosLoginMap.set(claveUsuario, {
+      count: 0,
+      bloqueadoHasta: now + MINUTOS_BLOQUEO * 60 * 1000,
+    });
+  } else {
+    fallosLoginMap.set(claveUsuario, {
+      count: nuevoConteo,
+      bloqueadoHasta: 0,
+    });
+  }
+}
+
+function limpiarIntentosFallidos(claveUsuario: string) {
+  fallosLoginMap.delete(claveUsuario);
+}
+
 /** "admin@the-jungle" → { username: "admin", slug: "the-jungle" }; null si falta alguna parte. */
 function separarUsuario(valor: string): { username: string; slug: string } | null {
   const i = valor.lastIndexOf("@");
@@ -41,18 +86,40 @@ export async function login(_: LoginState, formData: FormData): Promise<LoginSta
   const partes = separarUsuario(usuario);
   if (!partes) return { usuario, error: "Ingresa tu usuario con el código de tu gimnasio, por ejemplo admin@the-jungle." };
   const { username, slug } = partes;
+  const userKey = `${slug}:${username.toLowerCase()}`;
 
+  // 1. Verificación de bloqueo de cuenta por fuerza bruta
+  const bloqueo = chequearBloqueoCuenta(userKey);
+  if (bloqueo.bloqueado) {
+    return {
+      usuario,
+      error: `Cuenta bloqueada temporalmente por ${bloqueo.minutosRestantes} minuto(s) debido a múltiples intentos fallidos.`,
+    };
+  }
+
+  // 2. Rate limiting por IP para evitar saturación de red
   const ip = clientIp(await headers());
   if (!rateLimit(`login:${ip}:${usuario.toLowerCase()}`)) {
-    return { usuario, error: "Demasiados intentos. Espera un minuto e intenta nuevamente." };
+    return { usuario, error: "Demasiados intentos desde esta conexión. Espera un minuto e intenta nuevamente." };
   }
 
   const candidato = await prismaBase.usuario.findFirst({
     where: { username, activo: true, empresa: { slug } },
     include: { rol: true, empresa: { select: { id: true, slug: true, nombre: true, activo: true } } },
   });
-  // Mismo mensaje si no existe o la contraseña no coincide (no revela cuál falló)
-  if (!candidato || !(await bcrypt.compare(password, candidato.password))) return { usuario, error: ERROR_CREDENCIALES };
+
+  // 3. Mitigación de Timing Attacks: siempre ejecuta bcrypt.compare aunque el usuario no exista
+  const hashAComparar = candidato?.password ?? DUMMY_HASH;
+  const passwordCorrecto = await bcrypt.compare(password, hashAComparar);
+
+  if (!candidato || !passwordCorrecto) {
+    registrarIntentoFallido(userKey);
+    return { usuario, error: ERROR_CREDENCIALES };
+  }
+
+  // Credenciales válidas: limpiar intentos fallidos
+  limpiarIntentosFallidos(userKey);
+
   if (!candidato.empresa.activo) {
     const motivo = await motivoSuspension(candidato.empresa.id);
     return { usuario, error: `El acceso de este gimnasio está suspendido${motivo ? `: ${motivo}` : ""}.` };
