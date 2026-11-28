@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
-import { Bell, ChevronsUpDown, Dumbbell, KeyRound, LogOut, Menu, Moon, Search, ShieldCheck, Sun, Wallet } from "lucide-react";
+import { Bell, ChevronsUpDown, Dumbbell, ExternalLink, KeyRound, LogOut, Menu, Moon, Search, ShieldCheck, Sun } from "lucide-react";
 import { logout } from "@/actions/auth";
 import { navFor, type NavGroup } from "@/components/app/nav";
 import { CommandPalette } from "@/components/app/command-palette";
@@ -118,8 +118,8 @@ export function AppShell({
         <div className="flex min-h-screen">
           <aside
             className={cn(
-              "fixed inset-y-0 left-0 z-30 hidden flex-col bg-sidebar text-sidebar-foreground transition-[width] duration-200 ease-in-out lg:flex",
-              sidebarCollapsed ? "w-[68px]" : "w-60"
+              "fixed inset-y-0 left-0 z-30 hidden flex-col bg-sidebar text-sidebar-foreground transition-[width] duration-200 lg:flex",
+              sidebarCollapsed ? "w-16" : "w-60"
             )}
           >
             <SidebarContent nav={nav} empresa={empresa} pendientes={pendientes} collapsed={sidebarCollapsed} />
@@ -134,11 +134,11 @@ export function AppShell({
 
           <div
             className={cn(
-              "flex min-w-0 flex-1 flex-col transition-[padding-left] duration-200 ease-in-out",
-              sidebarCollapsed ? "lg:pl-[68px]" : "lg:pl-60"
+              "flex min-w-0 flex-1 flex-col transition-[padding-left] duration-200",
+              sidebarCollapsed ? "lg:pl-16" : "lg:pl-60"
             )}
           >
-            <header className="sticky top-0 z-20 flex h-15 items-center gap-2.5 border-b border-border/80 bg-background/80 px-4 backdrop-blur-xl supports-[backdrop-filter]:bg-background/70 sm:px-6">
+            <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-border bg-background px-4 sm:px-6 lg:px-8">
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -151,19 +151,19 @@ export function AppShell({
                 }}
                 aria-label={sidebarCollapsed ? "Expandir menú lateral" : "Colapsar menú lateral"}
                 title={sidebarCollapsed ? "Expandir menú lateral" : "Colapsar a solo iconos"}
-                className="shrink-0 text-muted-foreground hover:text-foreground cursor-pointer"
+                className="shrink-0 text-muted-foreground hover:text-foreground"
               >
-                <Menu className="size-5" />
+                <Menu className="size-[18px]" />
               </Button>
 
               <button
                 type="button"
                 onClick={() => setPaletteOpen(true)}
-                className="flex h-10 w-full max-w-sm cursor-pointer items-center gap-2.5 rounded-xl border border-input/80 bg-card/80 px-3.5 text-xs font-medium text-muted-foreground shadow-2xs backdrop-blur-md transition hover:bg-muted/50 hover:border-border"
+                className="flex h-9 w-full max-w-sm cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-3 text-[13px] text-muted-foreground transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
                 <Search className="size-4" />
-                <span className="flex-1 text-left">Buscar socio o ir a…</span>
-                <kbd className="hidden rounded-md border border-border bg-muted/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground sm:inline">Ctrl K</kbd>
+                <span className="flex-1 text-left">Buscar socio o módulo</span>
+                <kbd className="hidden h-5 items-center rounded border border-border bg-muted px-1.5 font-mono text-[11px] text-muted-foreground sm:inline-flex">Ctrl K</kbd>
               </button>
 
               <div className="ml-auto flex items-center gap-2">
@@ -173,7 +173,7 @@ export function AppShell({
                     <Link href="/solicitudes" className="relative">
                       <Bell />
                       {pendientes > 0 && (
-                        <span className="absolute -top-0.5 -right-0.5 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold text-white">
+                        <span className="tabular absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 font-mono text-[10px] font-medium text-white">
                           {pendientes}
                         </span>
                       )}
@@ -186,14 +186,14 @@ export function AppShell({
             </header>
 
             {user.plataforma && (
-              <div className="flex items-center gap-2 border-b border-info/25 bg-info/10 px-4 py-2 text-xs text-info sm:px-6">
-                <ShieldCheck className="size-3.5 shrink-0" />
+              <div className="flex items-center gap-2 border-b border-border bg-muted px-4 py-2 text-xs text-muted-foreground sm:px-6 lg:px-8">
+                <ShieldCheck className="size-3.5 shrink-0 text-info" />
                 <span>
-                  Sesión de soporte desde el panel central como <b>{user.username}</b>. Las acciones quedan registradas a ese nombre.
+                  Sesión de soporte desde el panel central como <span className="font-medium text-foreground">{user.username}</span>. Las acciones quedan registradas a ese nombre.
                 </span>
               </div>
             )}
-            <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6 lg:py-8">{children}</main>
+            <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</main>
           </div>
         </div>
         <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} nav={nav} canSearchSocios={user.permisos.includes("socios:ver")} />
@@ -220,33 +220,33 @@ function SidebarContent({
   const catalogo = useModulo("CATALOGO");
   return (
     <div className="flex h-full flex-col">
-      <div className={cn("flex h-15 items-center border-b border-sidebar-border transition-all", collapsed ? "justify-center px-2" : "gap-3 px-4.5")}>
+      <div className={cn("flex h-14 shrink-0 items-center border-b border-sidebar-border", collapsed ? "justify-center px-2" : "gap-3 px-4")}>
         {logoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={logoUrl} alt="Logo" className="size-8.5 rounded-xl bg-white object-contain p-0.5 shadow-xs shrink-0" title={empresa.nombre} />
+          <img src={logoUrl} alt="Logo" className="size-8 shrink-0 rounded-lg bg-white object-contain p-0.5" title={empresa.nombre} />
         ) : (
-          <div className="flex size-8.5 items-center justify-center rounded-xl bg-sidebar-primary text-sidebar shadow-xs font-bold shrink-0" title={empresa.nombre}>
-            <Dumbbell className="size-4.5" />
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar" title={empresa.nombre}>
+            <Dumbbell className="size-4" />
           </div>
         )}
         {!collapsed && (
-          <div className="leading-tight min-w-0 flex-1">
-            <p className="max-w-40 truncate text-[13px] font-bold tracking-tight text-white" title={empresa.nombre}>
+          <div className="min-w-0 flex-1 leading-tight">
+            <p className="truncate text-sm font-medium text-sidebar-foreground" title={empresa.nombre}>
               {empresa.nombre}
             </p>
-            <p className="text-[11px] font-medium text-sidebar-muted">Gestión de gimnasio</p>
+            <p className="text-xs text-sidebar-muted">Gestión de gimnasio</p>
           </div>
         )}
       </div>
-      <nav className={cn("flex-1 overflow-y-auto py-3 space-y-4", collapsed ? "px-2" : "px-3")}>
+      <nav className={cn("flex-1 space-y-6 overflow-y-auto py-4", collapsed ? "px-2" : "px-3")}>
         {nav.map((g) => (
           <div key={g.label}>
             {!collapsed ? (
-              <p className="mb-2 px-2.5 text-[10px] font-bold tracking-wider text-sidebar-muted uppercase">{g.label}</p>
+              <p className="mb-2 px-3 text-xs text-sidebar-muted">{g.label}</p>
             ) : (
-              <div className="my-2 border-t border-sidebar-border/40 mx-2" />
+              <div className="mx-2 mb-2 border-t border-sidebar-border" />
             )}
-            <ul className="space-y-1">
+            <ul className="space-y-0.5">
               {g.items.map((item) => {
                 const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
                 const Icon = item.icon;
@@ -255,23 +255,24 @@ function SidebarContent({
                     <Link
                       href={item.href}
                       title={collapsed ? item.label : undefined}
+                      aria-current={active ? "page" : undefined}
                       className={cn(
-                        "group relative flex items-center rounded-xl transition-all duration-150 active:scale-[0.98]",
-                        collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2 text-[13px] font-medium",
+                        "group relative flex h-9 items-center rounded-lg text-sm transition-colors focus-visible:ring-2 focus-visible:ring-sidebar-primary focus-visible:outline-none",
+                        collapsed ? "justify-center" : "gap-3 px-3",
                         active
-                          ? "bg-sidebar-accent font-semibold text-white shadow-2xs"
-                          : "text-sidebar-foreground/80 hover:bg-sidebar-accent/50 hover:text-white",
+                          ? "bg-sidebar-accent font-medium text-sidebar-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]"
+                          : "text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
                       )}
                     >
                       <Icon
-                        className={cn("size-4.5 shrink-0 transition-colors", active ? "text-sidebar-primary" : "text-sidebar-muted group-hover:text-sidebar-foreground")}
+                        className={cn("size-4 shrink-0 transition-colors", active ? "text-sidebar-primary" : "text-sidebar-muted group-hover:text-sidebar-foreground")}
                       />
                       {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
                       {item.badge === "solicitudes" && pendientes > 0 && (
                         collapsed ? (
-                          <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-sidebar-primary" />
+                          <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-sidebar-primary" />
                         ) : (
-                          <span className="rounded-full bg-sidebar-primary px-2 py-0.5 text-[10px] font-bold text-sidebar">{pendientes}</span>
+                          <span className="tabular font-mono text-xs text-sidebar-primary">{pendientes}</span>
                         )
                       )}
                     </Link>
@@ -283,9 +284,18 @@ function SidebarContent({
         ))}
       </nav>
       {catalogo && (
-        <div className={cn("border-t border-sidebar-border py-3 text-[11px] text-sidebar-muted", collapsed ? "px-2 text-center" : "px-4")}>
-          <Link href={`/catalogo/${empresa.slug}`} target="_blank" className="hover:text-white font-medium" title="Ver catálogo público">
-            {collapsed ? "↗" : "Ver catálogo público ↗"}
+        <div className={cn("border-t border-sidebar-border py-3", collapsed ? "px-2" : "px-3")}>
+          <Link
+            href={`/catalogo/${empresa.slug}`}
+            target="_blank"
+            title="Ver catálogo público"
+            className={cn(
+              "flex h-9 items-center rounded-lg text-[13px] text-sidebar-muted transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
+              collapsed ? "justify-center" : "gap-3 px-3",
+            )}
+          >
+            <ExternalLink className="size-4 shrink-0" />
+            {!collapsed && "Catálogo público"}
           </Link>
         </div>
       )}
@@ -297,16 +307,16 @@ function CajaIndicator({ caja }: { caja: { turno: string; username: string } | n
   return (
     <Link
       href="/caja"
-      className={cn(
-        "hidden h-9 items-center gap-2 rounded-full px-3 text-xs font-semibold ring-1 ring-inset transition-all active:scale-[0.98] sm:inline-flex",
-        caja
-          ? "bg-success/15 text-success ring-success/30 hover:bg-success/25"
-          : "bg-muted text-muted-foreground ring-border hover:bg-muted/70",
-      )}
+      className="hidden h-8 items-center gap-2 rounded-lg border border-border bg-card px-3 text-[13px] text-foreground transition-colors hover:bg-muted/60 sm:inline-flex"
     >
-      <span className={cn("size-1.5 rounded-full shrink-0", caja ? "bg-success animate-pulse" : "bg-muted-foreground")} />
-      <Wallet className="size-3.5" />
-      {caja ? `Caja abierta · ${caja.turno}` : "Caja cerrada"}
+      <span className={cn("size-1.5 shrink-0 rounded-full", caja ? "bg-success" : "bg-muted-foreground/60")} aria-hidden />
+      {caja ? (
+        <>
+          Caja abierta <span className="text-muted-foreground">· {caja.turno}</span>
+        </>
+      ) : (
+        <span className="text-muted-foreground">Caja cerrada</span>
+      )}
     </Link>
   );
 }
@@ -325,7 +335,7 @@ function UserMenu({ user, onChangePassword }: { user: ShellUser; onChangePasswor
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button className="flex cursor-pointer items-center gap-2 rounded-md py-1 pr-1.5 pl-1 hover:bg-muted">
+        <button className="flex cursor-pointer items-center gap-2 rounded-lg py-1 pr-2 pl-1 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
           <Avatar fallback={initials(user.username)} className="size-7" />
           <div className="hidden text-left leading-tight md:block">
             <p className="text-[13px] font-medium">{user.username}</p>

@@ -6,8 +6,6 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   Ban,
-  CalendarCheck,
-  CalendarClock,
   CalendarPlus,
   HandCoins,
   History,
@@ -361,10 +359,10 @@ export function SuscripcionesView({
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Activas" value={formatNumber(counts.activas)} icon={<CalendarCheck />} tone="success" />
-        <StatCard label="Con deuda" value={formatNumber(counts.deuda)} icon={<HandCoins />} tone="warning" hint="Cuotas pendientes de cobro" />
-        <StatCard label="Vencen en 7 días" value={formatNumber(counts.vencen)} icon={<CalendarClock />} tone="danger" hint="Oportunidad de renovación" />
-        <StatCard label="Congeladas" value={formatNumber(counts.congeladas)} icon={<Snowflake />} tone="info" />
+        <StatCard label="Activas" value={formatNumber(counts.activas)} tone="success" />
+        <StatCard label="Con deuda" value={formatNumber(counts.deuda)} tone="warning" hint="Cuotas pendientes de cobro" />
+        <StatCard label="Vencen en 7 días" value={formatNumber(counts.vencen)} tone="danger" hint="Oportunidad de renovación" />
+        <StatCard label="Congeladas" value={formatNumber(counts.congeladas)} tone="info" />
       </div>
 
       <DataTable

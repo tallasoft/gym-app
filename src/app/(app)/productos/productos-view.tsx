@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import {
-  AlertTriangle,
   Archive,
   ArchiveRestore,
   Boxes,
@@ -11,11 +10,9 @@ import {
   History,
   MoreHorizontal,
   Package,
-  PackageX,
   Pencil,
   Plus,
   SlidersHorizontal,
-  Wallet,
 } from "lucide-react";
 import { setProductoActivo } from "@/actions/productos";
 import { Button } from "@/components/ui/button";
@@ -250,10 +247,10 @@ export function ProductosView({
 
         <TabsContent value="inventario" className="grid gap-5">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <StatCard label="Productos activos" value={formatNumber(stats.activos)} icon={<Package />} hint={`${formatNumber(stats.unidades)} unidades en stock`} />
-            <StatCard label="Valor del inventario" value={formatMoney(stats.valor)} icon={<Wallet />} tone="info" hint="Precio de venta × stock" />
-            <StatCard label="Stock bajo" value={stats.bajo} icon={<AlertTriangle />} tone="warning" hint="En o por debajo del mínimo" />
-            <StatCard label="Sin stock" value={stats.sinStock} icon={<PackageX />} tone="danger" hint="Productos agotados" />
+            <StatCard label="Productos activos" value={formatNumber(stats.activos)} hint={`${formatNumber(stats.unidades)} unidades en stock`} />
+            <StatCard label="Valor del inventario" value={formatMoney(stats.valor)} tone="info" hint="Precio de venta × stock" />
+            <StatCard label="Stock bajo" value={stats.bajo} tone="warning" hint="En o por debajo del mínimo" />
+            <StatCard label="Sin stock" value={stats.sinStock} tone="danger" hint="Productos agotados" />
           </div>
 
           <DataTable

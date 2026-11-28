@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import type { Prisma } from "@/generated/prisma/client";
 import { requirePage } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { addDays, nowLocal, toISODate, today } from "@/lib/dates";
+import { addDays, toISODate, today } from "@/lib/dates";
 import { num } from "@/lib/serialize";
 import { round2 } from "@/lib/utils";
 import { PRODUCTO_MEMBRESIA } from "@/lib/constants";
@@ -30,7 +30,6 @@ export default async function DashboardPage() {
   }
   const can = (p: (typeof user.permisos)[number]) => user.permisos.includes(p);
 
-  const ahora = nowLocal();
   const hoy = today();
   const manana = addDays(hoy, 1);
   const en7 = addDays(hoy, 7);
@@ -177,9 +176,7 @@ export default async function DashboardPage() {
   const semana = DIAS_SEMANA.map((dia, i) => ({ dia, total: semanaCounts[i] }));
 
   const data: DashboardData = {
-    username: user.username,
     fecha: capitalize(fmtFechaLarga.format(hoy)),
-    horaLocal: ahora.getUTCHours(),
     kpis: {
       sociosActivos,
       sociosNuevosMes,

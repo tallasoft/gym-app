@@ -255,7 +255,7 @@ function CheckoutBody({
               )}
               <div className="mt-3 flex items-baseline justify-between border-t pt-2.5 sm:pt-3">
                 <span className="text-xs sm:text-sm text-muted-foreground font-medium">Total a pagar</span>
-                <span className="tabular text-xl sm:text-2xl font-bold tracking-tight text-primary">{formatMoney(total)}</span>
+                <span className="tabular text-xl sm:text-2xl font-medium text-primary">{formatMoney(total)}</span>
               </div>
             </div>
 
@@ -570,20 +570,20 @@ function Exito({
 
       {tipo === "plan" ? (
         <>
-          <DialogTitle className="mt-4 sm:mt-5 text-xl sm:text-2xl font-bold tracking-tight">
-            ¡Solicitud en revisión!
+          <DialogTitle className="mt-4 sm:mt-5 text-xl sm:text-2xl font-medium">
+            Solicitud en revisión
           </DialogTitle>
           <DialogDescription className="mt-2 max-w-md text-xs sm:text-sm">
             Recibimos tu solicitud y comprobante. Nuestro equipo validará el pago y te confirmaremos la activación de tu membresía por correo electrónico.
           </DialogDescription>
           <div className="mt-5 sm:mt-6 w-full max-w-md rounded-xl border bg-muted/40 p-3.5 sm:px-6 sm:py-4 text-xs sm:text-sm text-muted-foreground text-left">
-            <p>📧 Te notificaremos por correo en cuanto tu plan esté activado para que puedas ingresar con tu DNI.</p>
+            <p>Te avisaremos por correo cuando tu plan esté activo para que puedas ingresar con tu DNI.</p>
           </div>
         </>
       ) : (
         <>
-          <DialogTitle className="mt-4 sm:mt-5 text-xl sm:text-2xl font-bold tracking-tight">
-            ¡Solicitud en validación!
+          <DialogTitle className="mt-4 sm:mt-5 text-xl sm:text-2xl font-medium">
+            Solicitud en validación
           </DialogTitle>
           <DialogDescription className="mt-2 max-w-md text-xs sm:text-sm">
             Recibimos tu pedido y comprobante de pago.
@@ -592,7 +592,7 @@ function Exito({
           <div className="mt-4 sm:mt-5 w-full max-w-md rounded-xl border bg-card p-3.5 sm:p-4 text-left shadow-2xs">
             <div className="flex items-center justify-between border-b pb-2.5">
               <span className="text-xs text-muted-foreground font-medium">N° de seguimiento</span>
-              <span className="font-mono text-base font-bold text-foreground">{codigo}</span>
+              <span className="font-mono text-base font-medium text-foreground">{codigo}</span>
             </div>
             <div className="mt-3 flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200">
               <AlertCircle className="size-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />

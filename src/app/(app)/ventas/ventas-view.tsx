@@ -12,9 +12,6 @@ import {
   Lock,
   MoreHorizontal,
   Printer,
-  Receipt,
-  ShoppingBag,
-  TrendingUp,
   Trophy,
 } from "lucide-react";
 import { anular, emitirComprobante } from "@/actions/ventas";
@@ -273,18 +270,16 @@ export function VentasView({
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Total vendido" value={formatMoney(totalVendido)} icon={<TrendingUp />} tone="success" hint="Solo ventas válidas" />
-        <StatCard label="N° de ventas" value={formatNumber(activas.length)} icon={<Receipt />} hint={`${productos.filter((v) => v.activo).length} productos · ${planes.filter((v) => v.activo).length} planes`} />
+        <StatCard label="Total vendido" value={formatMoney(totalVendido)} tone="success" hint="Solo ventas válidas" />
+        <StatCard label="N° de ventas" value={formatNumber(activas.length)} hint={`${productos.filter((v) => v.activo).length} productos · ${planes.filter((v) => v.activo).length} planes`} />
         <StatCard
           label="Ticket promedio"
           value={formatMoney(activas.length ? totalVendido / activas.length : 0)}
-          icon={<ShoppingBag />}
           tone="info"
         />
         <StatCard
           label="Anuladas"
           value={formatNumber(anuladas.length)}
-          icon={<Ban />}
           tone="danger"
           hint={formatMoney(anuladas.reduce((a, v) => a + v.total, 0))}
         />

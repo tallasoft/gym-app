@@ -110,7 +110,7 @@ export function SeguimientoDialog({
               <PackageSearch className="size-5" />
             </div>
             <div>
-              <DialogTitle className="text-lg sm:text-xl font-bold">Seguimiento de compras y pedidos</DialogTitle>
+              <DialogTitle className="text-lg sm:text-xl font-medium">Seguimiento de compras y pedidos</DialogTitle>
               <DialogDescription className="text-xs sm:text-sm">
                 Consulta el estado de tu compra en <strong>{nombreGym}</strong> ingresando tu DNI.
               </DialogDescription>
@@ -153,11 +153,11 @@ export function SeguimientoDialog({
 
           {/* Banner de Membresía Activa (si el socio ya tiene acceso habilitado) */}
           {resultado?.socioActivo && (
-            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs sm:text-sm text-emerald-950 dark:text-emerald-200 flex items-start gap-3">
-              <ShieldCheck className="size-5 shrink-0 text-emerald-600 dark:text-emerald-400 mt-0.5" />
+            <div className="rounded-xl border border-success/30 bg-success/10 p-3.5 text-xs sm:text-sm text-foreground flex items-start gap-3">
+              <ShieldCheck className="size-5 shrink-0 text-success mt-0.5" />
               <div>
-                <p className="font-semibold text-emerald-900 dark:text-emerald-300">
-                  ¡Tienes una membresía activa!
+                <p className="font-medium text-foreground">
+                  Tienes una membresía activa
                 </p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
                   Plan <strong>{resultado.socioActivo.plan}</strong> vigente hasta el{" "}
@@ -229,13 +229,13 @@ function TarjetaPedido({
       aviso: "Aún no acudas a retirar tus productos. Espera a que el estado cambie a Aprobado.",
     },
     APROBADA: {
-      label: tipo === "MEMBRESIA" ? "¡Membresía Activa!" : "¡Listo para Recoger!",
-      badgeClass: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 font-semibold",
+      label: tipo === "MEMBRESIA" ? "Membresía activa" : "Listo para recoger",
+      badgeClass: "bg-success/12 text-[color-mix(in_oklch,var(--success),black_15%)] dark:text-success border-success/30",
       icono: CheckCircle2,
       mensaje:
         tipo === "MEMBRESIA"
           ? "Tu pago ha sido validado con éxito. Tu membresía está activa y ya puedes ingresar digitando tu DNI en el kiosco de acceso."
-          : "¡Pago confirmado! Tus productos ya están separados y listos para que los retires en recepción presentando tu DNI.",
+          : "Pago confirmado. Tus productos ya están separados y listos para que los retires en recepción presentando tu DNI.",
       aviso: null,
     },
     ENTREGADO: {
@@ -264,12 +264,12 @@ function TarjetaPedido({
       {/* Header del pedido */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5">
         <div className="flex items-center gap-2">
-          <span className="font-mono text-sm font-bold text-foreground">{codigo}</span>
+          <span className="font-mono text-sm font-medium text-foreground">{codigo}</span>
           <span className="text-xs text-muted-foreground">· {formatearFecha(fechaSolicitud)}</span>
         </div>
         <div
           className={cn(
-            "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border",
+            "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-medium border",
             configEstado.badgeClass,
           )}
         >
@@ -296,7 +296,7 @@ function TarjetaPedido({
             <span className="tabular font-medium text-foreground shrink-0">{formatMoney(it.subtotal)}</span>
           </div>
         ))}
-        <div className="border-t pt-1.5 flex justify-between items-center font-bold text-foreground text-xs">
+        <div className="border-t pt-1.5 flex justify-between items-center font-medium text-foreground text-xs">
           <span>Total</span>
           <span className="tabular">{formatMoney(total)}</span>
         </div>
@@ -316,7 +316,7 @@ function TarjetaPedido({
             href={urlWa}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-medium hover:underline ml-auto"
+            className="inline-flex items-center gap-1.5 text-foreground font-medium underline-offset-4 hover:underline ml-auto"
           >
             <MessageCircle className="size-3.5" />
             <span>Consultar por WhatsApp</span>

@@ -15,8 +15,8 @@ function textoSobre(hex: string) {
 
 /**
  * Aplica la marca de la empresa (color principal y tipografía) sobrescribiendo las variables
- * del tema (globals.css) con estética Apple Fitness. Respeta el color de cada empresa
- * garantizando contraste accesible y teñido armónico en la barra lateral y acentos.
+ * del tema (globals.css). El color solo va en el acento (botón principal, selección, foco y la
+ * serie principal de los gráficos); las superficies y la barra lateral se quedan en grafito.
  */
 export function TemaEmpresa({ apariencia }: { apariencia: AparienciaEmpresa | null | undefined }) {
   const color = apariencia?.colorPrimario && COLOR_HEX_RE.test(apariencia.colorPrimario) ? apariencia.colorPrimario : null;
@@ -31,12 +31,6 @@ export function TemaEmpresa({ apariencia }: { apariencia: AparienciaEmpresa | nu
       `--primary-foreground:${textoSobre(color)}`,
       `--ring:${color}`,
       `--chart-1:${color}`,
-      `--accent:color-mix(in oklch,${color} 12%,white)`,
-      `--accent-foreground:color-mix(in oklch,${color} 80%,black)`,
-      // Barra lateral Apple Fitness teñida sutilmente con el color de la marca
-      `--sidebar:color-mix(in oklch,${color} 10%,oklch(0.12 0.01 260))`,
-      `--sidebar-accent:color-mix(in oklch,${color} 22%,oklch(0.19 0.015 260))`,
-      `--sidebar-border:color-mix(in oklch,${color} 14%,oklch(0.24 0.015 260))`,
       `--sidebar-primary:${color}`,
     );
   }
@@ -44,7 +38,7 @@ export function TemaEmpresa({ apariencia }: { apariencia: AparienciaEmpresa | nu
 
   const css = `:root{${reglas.join(";")}}${
     color
-      ? `:root.dark{--primary:${color};--primary-foreground:${textoSobre(color)};--ring:${color};--chart-1:${color};--accent:color-mix(in oklch,${color} 22%,oklch(0.2 0.012 260));--accent-foreground:color-mix(in oklch,${color} 70%,white);--sidebar:color-mix(in oklch,${color} 8%,oklch(0.08 0.008 260));--sidebar-accent:color-mix(in oklch,${color} 20%,oklch(0.16 0.01 260));--sidebar-border:color-mix(in oklch,${color} 12%,oklch(0.20 0.01 260));--sidebar-primary:${color}}`
+      ? `:root.dark{--primary:${color};--primary-foreground:${textoSobre(color)};--ring:${color};--chart-1:${color};--sidebar-primary:${color}}`
       : ""
   }`;
   return <style>{css}</style>;

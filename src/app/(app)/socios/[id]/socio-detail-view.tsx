@@ -6,10 +6,8 @@ import {
   AlertTriangle,
   ArrowLeft,
   CalendarCheck,
-  CalendarClock,
   CalendarPlus,
   CreditCard,
-  DoorOpen,
   History,
   Mail,
   MessageCircle,
@@ -19,7 +17,6 @@ import {
   ShieldAlert,
   Snowflake,
   Trash2,
-  Wallet,
 } from "lucide-react";
 import { guardarRostro } from "@/actions/socios";
 import { StatCard } from "@/components/app/page-header";
@@ -335,7 +332,6 @@ export function SocioDetailView({
         <StatCard
           label="Plan actual"
           value={actual ? actual.membresia.nombre : "Sin plan"}
-          icon={<CalendarCheck />}
           tone={statTone(actual?.estado)}
           hint={
             actual ? (
@@ -348,12 +344,11 @@ export function SocioDetailView({
             )
           }
         />
-        <StatCard label="Total pagado" value={formatMoney(resumen.totalPagado)} icon={<Wallet />} tone="success" hint={`${pagos.length} pagos registrados`} />
-        <StatCard label="Asistencias (30 días)" value={resumen.asistencias30} icon={<DoorOpen />} tone="info" />
+        <StatCard label="Total pagado" value={formatMoney(resumen.totalPagado)} tone="success" hint={`${pagos.length} pagos registrados`} />
+        <StatCard label="Asistencias (30 días)" value={resumen.asistencias30} tone="info" />
         <StatCard
           label="Último ingreso"
           value={resumen.ultimoIngreso ? formatDate(resumen.ultimoIngreso) : "—"}
-          icon={<CalendarClock />}
           hint={resumen.ultimoIngreso ? formatDateTime(resumen.ultimoIngreso) : "Sin registros de ingreso"}
         />
       </div>

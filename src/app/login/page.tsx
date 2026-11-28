@@ -37,46 +37,40 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <div className="grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
       <TemaEmpresa apariencia={empresa?.apariencia} />
-      <aside className="relative hidden overflow-hidden bg-sidebar p-12 text-sidebar-foreground lg:flex lg:flex-col lg:justify-between">
-        <div
-          className="pointer-events-none absolute inset-0 opacity-[0.07]"
-          style={{
-            backgroundImage: "radial-gradient(circle at 1px 1px, white 1px, transparent 0)",
-            backgroundSize: "24px 24px",
-          }}
-        />
-        <div className="relative flex items-center gap-3">
-          <div className="flex size-10 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar">
-            <Dumbbell className="size-5" />
+      <aside className="hidden bg-sidebar p-12 text-sidebar-foreground lg:flex lg:flex-col lg:justify-between">
+        <div className="flex items-center gap-3">
+          <div className="flex size-9 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar">
+            <Dumbbell className="size-[18px]" />
           </div>
-          <div>
-            <p className="text-sm font-semibold tracking-[0.2em] uppercase">Gym Manager</p>
+          <div className="leading-tight">
+            <p className="text-base font-medium">Gym Manager</p>
             <p className="text-xs text-sidebar-muted">Gestión de gimnasios</p>
           </div>
         </div>
 
-        <div className="relative max-w-md">
-          <h2 className="text-3xl leading-tight font-semibold text-white">Todo tu gimnasio en un solo lugar.</h2>
-          <p className="mt-3 text-sidebar-muted">
-            Socios, membresías, control de acceso, punto de venta, caja y facturación electrónica.
+        <div className="max-w-md">
+          <h2 className="text-[32px] leading-10 font-medium text-sidebar-foreground">La recepción de tu gimnasio, de la puerta a la caja</h2>
+          <p className="mt-4 text-base leading-7 text-sidebar-muted">
+            Socios, membresías, control de acceso, punto de venta, caja y facturación electrónica
           </p>
-          <ul className="mt-8 space-y-4 text-sm">
+
+          <AccesoPreview />
+
+          <ul className="mt-10 space-y-3 text-sm text-sidebar-foreground/80">
             {[
               { icon: Users, t: "Socios y membresías con congelamientos y cuotas" },
               { icon: Wallet, t: "Caja por turnos con cierre ciego y arqueo" },
-              { icon: ShieldCheck, t: "Roles y permisos granulares por usuario" },
+              { icon: ShieldCheck, t: "Roles y permisos por usuario" },
             ].map(({ icon: Icon, t }) => (
               <li key={t} className="flex items-center gap-3">
-                <span className="flex size-8 items-center justify-center rounded-md bg-sidebar-accent text-sidebar-primary">
-                  <Icon className="size-4" />
-                </span>
+                <Icon className="size-4 shrink-0 text-sidebar-muted" />
                 {t}
               </li>
             ))}
           </ul>
         </div>
 
-        <p className="relative text-xs text-sidebar-muted">© {new Date().getFullYear()} PUKIO</p>
+        <p className="text-xs text-sidebar-muted">© {new Date().getFullYear()} PUKIO</p>
       </aside>
 
       <main className="flex items-center justify-center p-6 sm:p-12">
@@ -85,23 +79,51 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
             {empresa ? (
               <LogoEmpresa src={logo} />
             ) : (
-              <div className="flex size-11 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <div className="flex size-10 items-center justify-center rounded-lg bg-muted text-foreground">
                 <Dumbbell className="size-5" />
               </div>
             )}
             <div>
-              <p className="font-semibold">{empresa?.nombre ?? "Gym Manager"}</p>
+              <p className="font-medium">{empresa?.nombre ?? "Gym Manager"}</p>
               <p className="text-xs text-muted-foreground">{empresa ? "Acceso del personal" : "Gestión de gimnasios"}</p>
             </div>
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight">Iniciar sesión</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Ingresa con tu usuario del sistema.</p>
+          <h1 className="text-2xl leading-8 font-medium">Iniciar sesión</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Ingresa con tu usuario del sistema</p>
           {avisoAcceso && (
-            <p className="mt-4 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">{avisoAcceso}</p>
+            <p className="mt-4 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">{avisoAcceso}</p>
           )}
           <LoginForm next={typeof next === "string" ? next : undefined} gimnasio={empresa?.slug} />
         </div>
       </main>
+    </div>
+  );
+}
+
+/** Muestra ilustrativa del registro de ingreso, como lo ve la recepción en el control de acceso. */
+function AccesoPreview() {
+  return (
+    <div aria-hidden className="mt-10 rounded-xl border border-sidebar-border bg-sidebar-accent/60 p-4 shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]">
+      <div className="flex items-center justify-between text-xs text-sidebar-muted">
+        <span className="flex items-center gap-2">
+          <span className="size-1.5 rounded-full bg-success" />
+          Ingreso registrado
+        </span>
+        <span className="tabular font-mono">07:42</span>
+      </div>
+      <div className="mt-3 flex items-center gap-3">
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-sidebar text-sm font-medium text-sidebar-foreground">
+          MQ
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium text-sidebar-foreground">María Quispe Huamán</p>
+          <p className="tabular truncate font-mono text-xs text-sidebar-muted">DNI 45873120 · Plan trimestral</p>
+        </div>
+        <div className="text-right">
+          <p className="tabular font-mono text-lg leading-6 text-sidebar-foreground">12</p>
+          <p className="text-[11px] text-sidebar-muted">días restantes</p>
+        </div>
+      </div>
     </div>
   );
 }

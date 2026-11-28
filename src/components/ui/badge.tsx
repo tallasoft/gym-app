@@ -3,18 +3,18 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const badgeVariants = cva(
-  "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.75 text-xs font-semibold whitespace-nowrap [&>svg]:size-3 ring-1 ring-inset transition-colors",
+  "inline-flex h-5 items-center gap-1.5 rounded-md px-2 text-xs font-medium whitespace-nowrap [&>svg]:size-3 transition-colors",
   {
     variants: {
       tone: {
-        default: "bg-primary/15 text-primary ring-primary/25",
-        success: "bg-success/15 text-success ring-success/30",
+        default: "bg-primary/12 text-[color-mix(in_oklch,var(--primary),black_25%)] dark:text-primary",
+        success: "bg-success/12 text-[color-mix(in_oklch,var(--success),black_15%)] dark:text-success",
         warning:
-          "bg-warning/15 text-[color-mix(in_oklch,var(--warning),black_30%)] dark:text-warning ring-warning/35",
-        danger: "bg-destructive/15 text-destructive ring-destructive/25",
-        info: "bg-info/15 text-info ring-info/30",
-        muted: "bg-muted text-muted-foreground ring-border/80",
-        outline: "bg-transparent text-foreground ring-border",
+          "bg-warning/15 text-[color-mix(in_oklch,var(--warning),black_35%)] dark:text-warning",
+        danger: "bg-destructive/10 text-destructive",
+        info: "bg-info/12 text-info",
+        muted: "bg-muted text-muted-foreground",
+        outline: "bg-transparent text-foreground ring-1 ring-inset ring-border",
       },
     },
     defaultVariants: { tone: "default" },

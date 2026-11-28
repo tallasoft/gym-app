@@ -4,7 +4,6 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  CalendarCheck,
   CalendarPlus,
   Eye,
   MessageCircle,
@@ -14,7 +13,6 @@ import {
   UserCheck,
   UserPlus,
   UserX,
-  Users,
 } from "lucide-react";
 import { setEstadoSocio } from "@/actions/socios";
 import { PageHeader, StatCard } from "@/components/app/page-header";
@@ -281,16 +279,15 @@ export function SociosView({ socios }: { socios: SocioRow[] }) {
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Total de socios" value={formatNumber(stats.total)} icon={<Users />} />
-        <StatCard label="Activos" value={formatNumber(stats.activos)} icon={<UserCheck />} tone="success" />
+        <StatCard label="Total de socios" value={formatNumber(stats.total)} />
+        <StatCard label="Activos" value={formatNumber(stats.activos)} tone="success" />
         <StatCard
           label="Con plan vigente"
           value={formatNumber(stats.vigentes)}
-          icon={<CalendarCheck />}
           tone="info"
           hint={stats.activos ? `${Math.round((stats.vigentes / stats.activos) * 100)}% de los activos` : undefined}
         />
-        <StatCard label="Inactivos" value={formatNumber(stats.inactivos)} icon={<UserX />} tone="danger" />
+        <StatCard label="Inactivos" value={formatNumber(stats.inactivos)} tone="danger" />
       </div>
 
       <DataTable

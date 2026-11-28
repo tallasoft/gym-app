@@ -203,7 +203,7 @@ export function KioscoClient({
   return (
     <div className="relative flex min-h-screen flex-col bg-background text-foreground select-none">
       {/* ── BARRA SUPERIOR DEL KIOSCO ── */}
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b bg-card/90 px-4 py-3 backdrop-blur sm:px-6">
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-border bg-card px-4 py-3 sm:px-6">
         <div className="flex items-center gap-2.5">
             {empresa.logoUrl ? (
               <Image
@@ -214,20 +214,20 @@ export function KioscoClient({
                 className="size-9 rounded-md object-contain"
               />
             ) : (
-              <div className="flex size-9 items-center justify-center rounded-md bg-primary text-sm font-bold text-primary-foreground shadow-xs">
+              <div className="flex size-9 items-center justify-center rounded-lg bg-primary text-sm font-medium text-primary-foreground">
                 {empresa.nombre.slice(0, 2).toUpperCase()}
               </div>
             )}
             <div>
-              <h1 className="text-base font-bold tracking-tight sm:text-lg">{empresa.nombre}</h1>
-              <p className="text-[11px] font-semibold tracking-wider text-primary uppercase">Control de Acceso</p>
+              <h1 className="text-base font-medium sm:text-lg">{empresa.nombre}</h1>
+              <p className="text-xs text-muted-foreground">Control de acceso</p>
             </div>
           </div>
 
         {/* Reloj central */}
         <div className="hidden flex-col items-center md:flex">
-          <span className="tabular font-mono text-xl font-bold tracking-wider">{timeStr}</span>
-          <span className="text-xs text-muted-foreground capitalize">{dateStr}</span>
+          <span className="tabular font-mono text-xl font-medium">{timeStr}</span>
+          <span className="text-xs text-muted-foreground">{dateStr.charAt(0).toUpperCase() + dateStr.slice(1)}</span>
         </div>
 
         {/* Herramientas de pantalla */}
@@ -255,10 +255,10 @@ export function KioscoClient({
             size="sm"
             onClick={toggleFullscreen}
             className="gap-1.5 text-xs font-medium"
-            title="Pantalla Completa (F11)"
+            title="Pantalla completa (F11)"
           >
             {isFullscreen ? <Shrink className="size-3.5" /> : <Expand className="size-3.5" />}
-            <span className="hidden sm:inline">{isFullscreen ? "Salir" : "Pantalla Completa"}</span>
+            <span className="hidden sm:inline">{isFullscreen ? "Salir" : "Pantalla completa"}</span>
           </Button>
         </div>
       </header>
@@ -274,7 +274,7 @@ export function KioscoClient({
               setResult(null);
             }}
             className={cn(
-              "flex cursor-pointer items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold transition-all",
+              "flex cursor-pointer items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-medium transition-colors",
               modo === "dni"
                 ? "bg-card text-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground",
@@ -290,45 +290,45 @@ export function KioscoClient({
               setResult(null);
             }}
             className={cn(
-              "flex cursor-pointer items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold transition-all",
+              "flex cursor-pointer items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-medium transition-colors",
               modo === "facial"
                 ? "bg-card text-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
             <ScanFace className="size-4" />
-            <span>Reconocimiento Facial</span>
+            <span>Reconocimiento facial</span>
           </button>
         </div>
 
         {/* ── MODAL DE RESULTADO / FEEDBACK ── */}
         {result && (
-          <div className="animate-in fade-in-0 zoom-in-95 absolute inset-0 z-40 flex items-center justify-center bg-background/80 p-4 backdrop-blur-md">
+          <div className="animate-in fade-in-0 absolute inset-0 z-40 flex items-center justify-center bg-background/90 p-4">
             <div
               className={cn(
-                "relative w-full max-w-xl overflow-hidden rounded-2xl border p-6 shadow-2xl sm:p-8",
+                "animate-in fade-in-0 slide-in-from-bottom-2 relative w-full max-w-xl overflow-hidden rounded-2xl border p-6 shadow-xl duration-300 sm:p-8",
                 result.ok
-                  ? "border-success/40 bg-card ring-2 ring-success/20"
-                  : "border-destructive/40 bg-card ring-2 ring-destructive/20",
+                  ? "border-success/40 bg-card"
+                  : "border-destructive/40 bg-card",
               )}
             >
               <div className="flex flex-col items-center text-center">
                 <div
                   className={cn(
-                    "mb-4 flex size-20 items-center justify-center rounded-full text-white shadow-lg",
+                    "mb-4 flex size-20 items-center justify-center rounded-full text-white",
                     result.ok ? "bg-success" : "bg-destructive",
                   )}
                 >
                   {result.ok ? <CheckCircle2 className="size-12" /> : <XCircle className="size-12" />}
                 </div>
 
-                <Badge tone={result.ok ? "success" : "danger"} className="px-3 py-1 text-xs font-bold uppercase tracking-widest">
-                  {result.ok ? "Acceso Concedido" : "Acceso Denegado"}
+                <Badge tone={result.ok ? "success" : "danger"} className="h-7 px-3 text-[13px]">
+                  {result.ok ? "Acceso concedido" : "Acceso denegado"}
                 </Badge>
 
                 {result.socio ? (
                   <>
-                    <h2 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">
+                    <h2 className="mt-3 text-3xl leading-tight font-medium sm:text-4xl">
                       {result.socio.nombreCompleto}
                     </h2>
                     <p className="tabular mt-1 font-mono text-base text-muted-foreground">
@@ -336,32 +336,32 @@ export function KioscoClient({
                     </p>
                   </>
                 ) : (
-                  <h2 className="mt-3 text-2xl font-bold tracking-tight text-destructive">
-                    Identificación No Válida
+                  <h2 className="mt-3 text-2xl font-medium text-destructive">
+                    Identificación no válida
                   </h2>
                 )}
 
                 {result.ok ? (
                   <div className="mt-6 grid w-full grid-cols-1 gap-3 sm:grid-cols-3">
                     <div className="flex flex-col items-center rounded-xl border bg-muted/30 p-3">
-                      <CreditCard className="mb-1 size-5 text-primary" />
-                      <span className="text-[11px] font-medium text-muted-foreground uppercase">Plan</span>
-                      <span className="truncate font-semibold">{result.plan || "Regular"}</span>
+                      <CreditCard className="mb-1 size-5 text-muted-foreground" />
+                      <span className="text-xs text-muted-foreground">Plan</span>
+                      <span className="truncate font-medium">{result.plan || "Regular"}</span>
                     </div>
                     <div className="flex flex-col items-center rounded-xl border bg-muted/30 p-3">
-                      <CalendarDays className="mb-1 size-5 text-success" />
-                      <span className="text-[11px] font-medium text-muted-foreground uppercase">Vence</span>
-                      <span className="font-semibold">{formatDate(result.venceEl)}</span>
+                      <CalendarDays className="mb-1 size-5 text-muted-foreground" />
+                      <span className="text-xs text-muted-foreground">Vence</span>
+                      <span className="tabular font-mono">{formatDate(result.venceEl)}</span>
                     </div>
                     <div className="flex flex-col items-center rounded-xl border bg-muted/30 p-3">
-                      <Clock className="mb-1 size-5 text-amber-500" />
-                      <span className="text-[11px] font-medium text-muted-foreground uppercase">Hora</span>
-                      <span className="font-semibold">{formatTime(result.hora)}</span>
+                      <Clock className="mb-1 size-5 text-muted-foreground" />
+                      <span className="text-xs text-muted-foreground">Hora</span>
+                      <span className="tabular font-mono">{formatTime(result.hora)}</span>
                     </div>
                   </div>
                 ) : (
                   <div className="mt-4 w-full rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-center">
-                    <p className="text-base font-semibold text-foreground">
+                    <p className="text-base font-medium text-foreground">
                       {limpiarMotivoTexto(result.motivo)}
                     </p>
                     <p className="mt-2 text-xs text-muted-foreground">
@@ -373,7 +373,7 @@ export function KioscoClient({
                 <div className="mt-6 flex w-full items-center justify-between gap-4">
                   <div className="flex-1">
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                      <div className="h-full bg-primary animate-[pulse_1s_ease-in-out_infinite]" />
+                      <div key={result.ok ? String(result.hora) : result.motivo} className="h-full origin-left animate-[cuenta-regresiva_7s_linear_forwards] bg-primary" />
                     </div>
                     <p className="mt-1 text-left text-[11px] text-muted-foreground">Se reiniciará automáticamente…</p>
                   </div>
@@ -420,13 +420,13 @@ export function KioscoClient({
             {/* Pantalla visual de DNI */}
             <div
               onClick={() => inputRef.current?.focus()}
-              className="relative flex h-24 w-full cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-primary/30 bg-card p-4 shadow-sm transition hover:border-primary/60"
+              className="relative flex h-24 w-full cursor-pointer flex-col items-center justify-center rounded-2xl border border-border bg-card p-4 shadow-xs transition-colors hover:border-foreground/20 dark:shadow-none"
             >
-              <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+              <span className="text-[13px] text-muted-foreground">
                 {busy ? "Validando ingreso…" : "Digita o escanea tu DNI"}
               </span>
 
-              <div className="tabular mt-1 font-mono text-4xl font-extrabold tracking-[0.35em] text-foreground sm:text-5xl">
+              <div className="tabular mt-1 font-mono text-4xl font-medium tracking-[0.3em] text-foreground sm:text-5xl">
                 {dni.padEnd(8, "•")}
               </div>
 
@@ -445,7 +445,7 @@ export function KioscoClient({
                   type="button"
                   onClick={() => handleKeyPress(String(num))}
                   disabled={busy}
-                  className="flex h-16 cursor-pointer items-center justify-center rounded-xl border bg-card font-mono text-2xl font-bold shadow-xs transition active:scale-95 active:bg-primary active:text-primary-foreground disabled:opacity-50"
+                  className="flex h-16 cursor-pointer items-center justify-center rounded-xl border border-border bg-card font-mono text-2xl font-medium shadow-xs transition-[transform,background-color,color] active:scale-[0.97] active:bg-primary active:text-primary-foreground disabled:opacity-50 dark:shadow-none"
                 >
                   {num}
                 </button>
@@ -455,16 +455,16 @@ export function KioscoClient({
                 type="button"
                 onClick={handleClear}
                 disabled={busy || !dni}
-                className="flex h-16 cursor-pointer items-center justify-center rounded-xl border border-destructive/20 bg-destructive/10 text-sm font-bold text-destructive transition active:scale-95 disabled:opacity-40"
+                className="flex h-16 cursor-pointer items-center justify-center rounded-xl border border-destructive/20 bg-destructive/10 text-sm font-medium text-destructive transition-[transform,background-color] active:scale-[0.97] disabled:opacity-40"
               >
-                LIMPIAR
+                Limpiar
               </button>
 
               <button
                 type="button"
                 onClick={() => handleKeyPress("0")}
                 disabled={busy}
-                className="flex h-16 cursor-pointer items-center justify-center rounded-xl border bg-card font-mono text-2xl font-bold shadow-xs transition active:scale-95 active:bg-primary active:text-primary-foreground disabled:opacity-50"
+                className="flex h-16 cursor-pointer items-center justify-center rounded-xl border border-border bg-card font-mono text-2xl font-medium shadow-xs transition-[transform,background-color,color] active:scale-[0.97] active:bg-primary active:text-primary-foreground disabled:opacity-50 dark:shadow-none"
               >
                 0
               </button>
@@ -473,7 +473,7 @@ export function KioscoClient({
                 type="button"
                 onClick={handleBackspace}
                 disabled={busy || !dni}
-                className="flex h-16 cursor-pointer items-center justify-center rounded-xl border bg-card text-muted-foreground shadow-xs transition active:scale-95 hover:text-foreground disabled:opacity-40"
+                className="flex h-16 cursor-pointer items-center justify-center rounded-xl border border-border bg-card text-muted-foreground shadow-xs transition-[transform,color] active:scale-[0.97] hover:text-foreground disabled:opacity-40 dark:shadow-none"
                 title="Borrar dígito"
               >
                 <Delete className="size-6" />
@@ -491,13 +491,13 @@ export function KioscoClient({
       </main>
 
       {/* ── BARRA INFERIOR DE ÚLTIMOS INGRESOS ── */}
-      <footer className="border-t bg-card/60 px-4 py-3 backdrop-blur sm:px-6">
+      <footer className="border-t border-border bg-card px-4 py-3 sm:px-6">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground uppercase">
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <Users className="size-4" />
             <span>Últimos ingresos hoy</span>
           </div>
-          <span className="text-xs font-medium text-muted-foreground">
+          <span className="tabular font-mono text-xs text-muted-foreground">
             Total hoy: {recentIngresos.length}
           </span>
         </div>
@@ -506,12 +506,12 @@ export function KioscoClient({
           {recentIngresos.slice(0, 6).map((item) => (
             <div
               key={item.id}
-              className="flex shrink-0 items-center gap-2 rounded-lg border bg-background/80 px-2.5 py-1.5 shadow-2xs"
+              className="flex shrink-0 items-center gap-2 rounded-lg border border-border bg-background px-3 py-1.5"
             >
               <Avatar fallback={initials(item.socio.nombreCompleto)} className="size-6 text-[10px]" />
               <div className="min-w-0">
                 <p className="truncate text-xs font-medium">{item.socio.nombreCompleto}</p>
-                <p className="tabular text-[10px] text-muted-foreground">{formatTime(item.fechaHoraIngreso)}</p>
+                <p className="tabular font-mono text-[11px] text-muted-foreground">{formatTime(item.fechaHoraIngreso)}</p>
               </div>
             </div>
           ))}
@@ -563,8 +563,8 @@ function KioscoFacialScanner({ onMatch }: { onMatch: (dni: string) => Promise<Re
         {/* Óvalo de enfoque facial */}
         <div
           className={cn(
-            "pointer-events-none absolute top-1/2 left-1/2 aspect-[3/4] h-[72%] -translate-x-1/2 -translate-y-1/2 rounded-[45%] border-2 border-dashed transition-all duration-300",
-            faceDetected ? "border-success scale-102 shadow-[0_0_20px_rgba(34,197,94,0.3)]" : "border-white/40",
+            "pointer-events-none absolute top-1/2 left-1/2 aspect-[3/4] h-[72%] -translate-x-1/2 -translate-y-1/2 rounded-[45%] border-2 border-dashed transition-[border-color,transform] duration-300",
+            faceDetected ? "border-success scale-102" : "border-white/40",
           )}
         />
 

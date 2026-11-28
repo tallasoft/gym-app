@@ -412,7 +412,6 @@ function SesionAbierta({
         <StatCard
           label="Monto inicial"
           value={formatMoney(resumen.montoInicial)}
-          icon={<Wallet />}
           hint={
             resumen.totalIngresosExtra > 0
               ? `+ ${formatMoney(resumen.totalIngresosExtra)} inyección sencillo`
@@ -422,21 +421,18 @@ function SesionAbierta({
         <StatCard
           label="Ingresos totales"
           value={formatMoney(resumen.totalIngresos)}
-          icon={<ArrowDownCircle />}
           tone="success"
           hint={`${resumen.cantidadVentas} venta(s) válidas`}
         />
         <StatCard
           label="Planes / productos"
           value={formatMoney(resumen.ingresosPlanes)}
-          icon={<Receipt />}
           tone="info"
           hint={`Productos: ${formatMoney(resumen.ingresosProductos)}`}
         />
         <StatCard
           label="Egresos y retiros"
           value={formatMoney(resumen.totalEgresos + resumen.totalRetiros)}
-          icon={<ArrowUpCircle />}
           tone="danger"
           hint={`Egresos ${formatMoney(resumen.totalEgresos)} · Retiros ${formatMoney(resumen.totalRetiros)}`}
         />
